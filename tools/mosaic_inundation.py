@@ -22,17 +22,11 @@ from shapely.geometry.multipolygon import MultiPolygon
 from shapely.geometry.polygon import Polygon
 from tqdm import tqdm
 
-from utils.io import write_geodataframe
-from utils.shared_functions import FIM_Helpers as fh
-from utils.shared_variables import elev_raster_ndv
-
+from src.utils.io import write_geodataframe
+from src.utils.shared_functions import FIM_Helpers as fh
+from src.utils.shared_variables import elev_raster_ndv
 
 gpd.options.io_engine = "pyogrio"
-
-
-# Set rasterio logger to only show errors, not warnings
-logging.getLogger('rasterio').setLevel(logging.ERROR)
-
 
 def Mosaic_inundation(
     map_file: Union[str, pd.DataFrame],

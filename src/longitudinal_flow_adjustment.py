@@ -427,12 +427,22 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
                     long_index += 1
 
                 stages_cols = [str(istg) for istg in stages]
-                voi2smooth_df = pd.DataFrame.from_dict(
-                    voi2smooth_df, orient="index", columns=stages_cols + ['long_position']
+                target_cols = stages_cols + ['long_position']
+
+                # Stops the new Pandas4Warning: Constructing DataFrame from a list of sequences
+                # with mismatched lengths is deprecated
+                voi2smooth_df = pd.DataFrame(
+                    [pd.Series(v) for v in voi2smooth_df.values()],
+                    index=voi2smooth_df.keys()
                 )
-                discharge_df = pd.DataFrame.from_dict(
-                    discharge_df, orient="index", columns=stages_cols + ['long_position']
+                voi2smooth_df.columns = target_cols
+              
+                discharge_df = pd.DataFrame(
+                    [pd.Series(v) for v in discharge_df.values()],
+                    index=discharge_df.keys()
                 )
+                discharge_df.columns = target_cols
+
                 # Applies filtering/smoothing on the logitudinal surface area
                 if len(hydroid_chain) > 1:
 

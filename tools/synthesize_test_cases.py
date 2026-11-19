@@ -16,7 +16,7 @@ from run_test_case import Test_Case
 from tools_shared_variables import AHPS_BENCHMARK_CATEGORIES, MAGNITUDE_DICT, PREVIOUS_FIM_DIR, TEST_CASES_DIR
 from tqdm import tqdm
 
-from utils.shared_functions import FIM_Helpers as fh
+from src.utils.shared_functions import FIM_Helpers as fh
 
 
 def create_master_metrics_csv(

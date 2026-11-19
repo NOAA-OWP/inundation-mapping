@@ -683,7 +683,11 @@ def eval_plots(
         dataset.to_csv(
             output_benchmark_dir / (f'{dataset_name}_{configuration.lower()}_analyzed_data.csv'), index=False
         )
-        sites_pd = pd.DataFrame.from_dict(sites, orient='index').transpose()
+        
+        # Stops the new Pandas4Warning: Constructing DataFrame from a list of sequences
+        # with mismatched lengths is deprecated
+        # sites_pd = pd.DataFrame.from_dict(sites, orient='index').transpose()
+        sites_pd = pd.DataFrame({k: pd.Series(v) for k, v in sites.items()})
         sites_pd.to_csv(
             output_benchmark_dir / (f'{dataset_name}_{configuration.lower()}_common_sites.csv'), index=False
         )
