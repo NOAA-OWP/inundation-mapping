@@ -1,5 +1,6 @@
 import argparse
 import glob
+import json
 import logging
 import math
 import multiprocessing
@@ -9,11 +10,12 @@ import time
 from datetime import datetime, timezone
 from functools import partial
 
-import fiona
 import geopandas as gpd
 import numpy as np
+import pyarrow.parquet as pq
 import rasterio
 import richdem as rd
+from pyproj import CRS
 from rasterio.features import rasterize
 from rasterio.warp import transform_bounds
 from scipy.ndimage import binary_opening, generate_binary_structure, label
@@ -57,15 +59,17 @@ def process_single_dem(dem_path, output_dir, osm_path):
             dem_crs = src.crs  # Grab the DEM's coordinate system
 
         # Rasterize OSM Polygons for this DEM's extent
-        # Use the OSM file to get its CRS without loading the whole file into memory
-        with fiona.open(osm_path) as f:
-            osm_crs = f.crs
+        # Get the CRS from the GeoParquet footer without loading the file into memory
+        geo_meta = json.loads(pq.read_metadata(osm_path).metadata[b"geo"])
+        primary_col = geo_meta["primary_column"]
+        crs_info = geo_meta["columns"][primary_col].get("crs")
+        osm_crs = CRS.from_json_dict(crs_info) if crs_info else CRS.from_epsg(4326)
 
         # Transform the DEM's bounding box to match the OSM file's CRS
         osm_bounds = transform_bounds(dem_crs, osm_crs, *bounds)
 
         # Read the OSM data using the correctly projected bounding box
-        osm_gdf = gpd.read_file(osm_path, bbox=osm_bounds)
+        osm_gdf = gpd.read_parquet(osm_path, bbox=osm_bounds)
 
         if not osm_gdf.empty:
             # Reproject the loaded polygons to match the DEM so they align
@@ -108,8 +112,8 @@ def process_single_dem(dem_path, output_dir, osm_path):
 
         for prop in props:
             pixel_count = prop.area
-            max_depth = prop.max_intensity
-            mean_depth = prop.mean_intensity
+            max_depth = prop.intensity_max
+            mean_depth = prop.intensity_mean
             perim = prop.perimeter if prop.perimeter > 0 else 1e-9
             circularity = (4 * math.pi * pixel_count) / (perim**2)
 
@@ -217,10 +221,11 @@ def main(args=None):
         help="Path to output pit filled DEM directory (suggest subdir of input DEM dir).",
     )
 
-    # NOTE: Jun 2026: There is no tool or notes on generating a new osm polygon file (-p)
-    # It is considered rare to require a new one. If required, see Ryan S.
+    # NOTE: Nov 2026: There is a tool to generate a new osm polygon file (-p)
+    # It is located here: 'data/tools/osm/pull_osm_pits.py'
+    # This is a separate step that should be run before this script.
     parser.add_argument(
-        "-p", "--polygons", required=True, help="Path to OSM polygons file (e.g. .gpkg or .shp)."
+        "-p", "--polygons", required=True, help="Path to OSM polygons file (must be a GeoParquet file)."
     )
     parser.add_argument("-j", "--jobs", type=int, default=1, help="Number of concurrent processes.")
 
