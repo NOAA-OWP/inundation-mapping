@@ -1,10 +1,12 @@
 import argparse
+import gc
 import glob
 import json
 import logging
 import math
 import multiprocessing
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -12,13 +14,18 @@ from functools import partial
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import pyarrow.parquet as pq
 import rasterio
 import richdem as rd
 from pyproj import CRS
-from rasterio.features import rasterize
+from rasterio.features import rasterize, shapes
 from rasterio.warp import transform_bounds
+from rasterio.windows import Window
+from rasterio.windows import transform as get_window_transform
 from scipy.ndimage import binary_opening, generate_binary_structure, label
+from shapely.geometry import shape as shapely_shape
+from shapely.ops import unary_union
 from skimage.measure import regionprops
 
 import src.utils.shared_functions as sf
@@ -29,7 +36,7 @@ import src.utils.shared_functions as sf
 # ==========================================
 # TIER 1: OSM Guided Detection
 OSM_MIN_PIXELS = 40
-OSM_MIN_MED_DEPTH = 4.0
+OSM_MIN_MED_DEPTH = 2.0
 OSM_MIN_OVERLAP_RATIO = 0.50  # 50% or more of the pit must be inside the OSM polygon
 
 # TIER 2: Restrictive Terrain Fallback
@@ -41,11 +48,20 @@ MIN_MEDIAN_RATIO = 0.6  # mean_depth / max_depth
 # ==========================================
 
 
+def _extract_huc_from_filename(filename: str) -> str:
+    """Extract an 8-digit HUC code from a DEM filename, or fall back to the stem."""
+    match = re.search(r"(\d{8})", filename)
+    return match.group(1) if match else os.path.splitext(filename)[0]
+
+
 def process_single_dem(dem_path, output_dir, osm_path):
     filename = os.path.basename(dem_path)
+    huc_id = _extract_huc_from_filename(filename)
     start_time = time.time()
     pits_detected = 0
     pit_logs = []
+    pit_records = []
+    polygonize_seconds = 0.0
 
     try:
         # Load Original DEM and get metadata
@@ -169,6 +185,46 @@ def process_single_dem(dem_path, output_dir, osm_path):
 
                 match_type = "OSM" if osm_match else "TERRAIN"
 
+                # Polygonize only this pit's tight bounding-box mask (very fast)
+                polygonize_start = time.perf_counter()
+                row_slice, col_slice = prop.slice
+                win = Window(
+                    col_off=col_slice.start,
+                    row_off=row_slice.start,
+                    width=col_slice.stop - col_slice.start,
+                    height=row_slice.stop - row_slice.start,
+                )
+                win_transform = get_window_transform(win, transform)
+
+                geoms = [
+                    shapely_shape(geom)
+                    for geom, val in shapes(
+                        local_region.astype(np.uint8),
+                        mask=local_region,
+                        connectivity=8,
+                        transform=win_transform,
+                    )
+                    if val == 1
+                ]
+
+                if geoms:
+                    pit_geom = geoms[0] if len(geoms) == 1 else unary_union(geoms)
+                    pit_records.append(
+                        {
+                            "huc": huc_id,
+                            "pit_type": match_type,
+                            "pixels": int(pixel_count),
+                            "max_depth": round(float(max_depth), 2),
+                            "mean_depth": round(float(mean_depth), 2),
+                            "median_depth": round(float(median_depth), 2),
+                            "circularity": round(float(circularity), 3),
+                            "ratio": round(float(median_ratio), 3),
+                            "osm_overlap": round(float(overlap_ratio), 3),
+                            "geometry": pit_geom,
+                        }
+                    )
+                polygonize_seconds += time.perf_counter() - polygonize_start
+
                 # write pit metrics to the log file for awareness/ingsights
                 pit_logs.append(
                     f"    -> Pit {pits_detected} [{match_type}]: "
@@ -189,6 +245,8 @@ def process_single_dem(dem_path, output_dir, osm_path):
         with rasterio.open(out_path, "w", **profile) as dst:
             dst.write(lean_output, 1)
 
+        del orig, filled, diff, labeled, pit_mask, lean_output, osm_mask
+        gc.collect()
         duration = time.time() - start_time
         return {
             "filename": filename,
@@ -197,6 +255,9 @@ def process_single_dem(dem_path, output_dir, osm_path):
             "duration_sec": duration,
             "error_msg": None,
             "pit_logs": pit_logs,
+            "pit_records": pit_records,
+            "polygonize_sec": polygonize_seconds,
+            "crs_wkt": dem_crs.to_wkt() if dem_crs else None,
         }
 
     except Exception as e:
@@ -208,6 +269,9 @@ def process_single_dem(dem_path, output_dir, osm_path):
             "duration_sec": duration,
             "error_msg": str(e),
             "pit_logs": [],
+            "pit_records": [],
+            "polygonize_sec": polygonize_seconds,
+            "crs_wkt": None,
         }
 
 
@@ -264,23 +328,77 @@ def main(args=None):
 
     total_pits = 0
     total_failures = 0
+    pit_gdfs = []
+    seen_crs = set()
     # start_run_time = time.time()
     overall_start_dt = datetime.now(timezone.utc)
 
-    with multiprocessing.Pool(processes=parsed_args.jobs) as pool:
+    pool_start = time.perf_counter()
+    completed_dems = 0
+    with multiprocessing.Pool(processes=parsed_args.jobs, maxtasksperchild=10) as pool:
         for result in pool.imap_unordered(worker_func, dem_files):
+            completed_dems += 1
             fname = result["filename"]
             t_sec = result["duration_sec"]
             pits = result["pits_found"]
 
             if result["status"] == "SUCCESS":
-                logging.info(f"Processed {fname} in {t_sec:.2f}s | Pits: {pits}")
+                logging.info(
+                    f"Processed {fname} ({completed_dems}/{len(dem_files)}) in {t_sec:.2f}s "
+                    f"| Pits: {pits} | Polygonization: {result['polygonize_sec']:.2f}s "
+                    f"| Polygon records: {len(result['pit_records'])}"
+                )
                 for pit_log in result["pit_logs"]:
                     logging.info(pit_log)
                 total_pits += pits
+                if result["pit_records"]:
+                    huc_gdf = gpd.GeoDataFrame(result["pit_records"], crs=result["crs_wkt"])
+                    pit_gdfs.append(huc_gdf)
+                    seen_crs.add(result["crs_wkt"])
             else:
-                logging.error(f"Failed {fname} after {t_sec:.2f}s | Error: {result['error_msg']}")
+                logging.error(
+                    f"Failed {fname} ({completed_dems}/{len(dem_files)}) after {t_sec:.2f}s "
+                    f"| Polygonization: {result['polygonize_sec']:.2f}s "
+                    f"| Error: {result['error_msg']}"
+                )
                 total_failures += 1
+
+    logging.info(
+        f"Finished DEM processing: {completed_dems}/{len(dem_files)} DEMs in "
+        f"{time.perf_counter() - pool_start:.2f}s; {total_pits} pits, "
+        f"{total_failures} failures, {sum(len(gdf) for gdf in pit_gdfs)} polygon records."
+    )
+
+    # Write combined pit polygons GeoParquet
+    if pit_gdfs:
+        finalization_start = time.perf_counter()
+        reprojection_start = time.perf_counter()
+        if len(seen_crs) > 1:
+            logging.info(f"Reprojecting pit polygons from {len(seen_crs)} CRSs to EPSG:4326.")
+            pit_gdfs = [g.to_crs("EPSG:4326") for g in pit_gdfs]
+            target_crs = "EPSG:4326"
+        else:
+            target_crs = pit_gdfs[0].crs
+            logging.info(f"Using one source CRS; reprojection skipped ({target_crs}).")
+        logging.info(f"CRS handling completed in {time.perf_counter() - reprojection_start:.2f}s.")
+
+        concat_start = time.perf_counter()
+        logging.info(f"Concatenating pit polygons from {len(pit_gdfs)} DEM results.")
+        all_pits_gdf = gpd.GeoDataFrame(pd.concat(pit_gdfs, ignore_index=True), crs=target_crs)
+        logging.info(
+            f"Concatenated {len(all_pits_gdf)} pit polygons in " f"{time.perf_counter() - concat_start:.2f}s."
+        )
+        pits_out_path = os.path.join(parsed_args.output, "detected_pits.parquet")
+        parquet_start = time.perf_counter()
+        logging.info(f"Writing pit polygons to {pits_out_path}.")
+        all_pits_gdf.to_parquet(pits_out_path, index=False, write_covering_bbox=True)
+        logging.info(
+            f"Saved {len(all_pits_gdf)} pit polygons to {pits_out_path} in "
+            f"{time.perf_counter() - parquet_start:.2f}s "
+            f"(finalization: {time.perf_counter() - finalization_start:.2f}s)."
+        )
+    else:
+        logging.info("No pits detected across all DEMs; skipping pit polygon output.")
 
     logging.info("-" * 40)
     logging.info(sf.calculate_duration_msg(overall_start_dt))
