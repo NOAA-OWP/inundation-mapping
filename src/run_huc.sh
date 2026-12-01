@@ -309,19 +309,18 @@ rd_depression_filling "${args[@]}"
 # We will just remove the sf8 temp file later.
 echo -e "${startDiv}[$(ts)] - D8 Flow Directions on Burned DEM $hucNumber ${branch_zero_id}"
 
+#     # -n "$ncores_fd"
 # args=(
-#     -n "$ncores_fd"
-#     -t "${taudemDir}"
+#     -t "${taudemDir2}"
 #     -fel "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
 #     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${branch_zero_id}.tif"
 #     -sd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_temp_slope_${branch_zero_id}.tif"    
 # )
 # python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
-# date -u
 
 args=(
-    -fel "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
-    -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${branch_zero_id}.tif"
+    -dem "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
+    -fd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${branch_zero_id}.tif"
 )
 python3 "${srcDir}/d8flowdir.py" "${args[@]}"
 # date -u

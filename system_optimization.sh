@@ -93,6 +93,9 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export GDAL_NUM_THREADS=1
 
+# Defaults wbt.set_max_procs(1) but can be overridden (rayon is rust language)
+export RAYON_NUM_THREADS=1
+
 # ------------------------
 # OpenMPI 4.1.6 Docker & Unbinding Settings
 # Dynamically ensure runtime MPI bypass blocks are always globally active

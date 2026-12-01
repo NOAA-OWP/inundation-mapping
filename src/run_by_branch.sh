@@ -130,20 +130,20 @@ rd_depression_filling "${args[@]}"
 # We will just remove the sf8 temp file later.
 echo -e "${startDiv}[$(ts)] - D8 Flow Directions on Burned DEM $hucNumber ${current_branch_id}"
 # Tstart
-# args=(
-#     -n "${ncores_fd}"
-#     -t "${taudemDir}"
-#     -fel "${tempCurrentBranchDataDir}/dem_burned_filled_${current_branch_id}.tif"
-#     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
-#     -sd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_slope_${current_branch_id}.tif"
-# )
-# python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
-
+    # -n "${ncores_fd}"
 args=(
+    -t "${taudemDir2}"
     -fel "${tempCurrentBranchDataDir}/dem_burned_filled_${current_branch_id}.tif"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
+    -sd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_slope_${current_branch_id}.tif"
 )
-python3 "${srcDir}/d8flowdir.py" "${args[@]}"
+python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
+
+# args=(
+#     -fel "${tempCurrentBranchDataDir}/dem_burned_filled_${current_branch_id}.tif"
+#     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
+# )
+# python3 "${srcDir}/d8flowdir.py" "${args[@]}"
 
 ## RASTERIZE NWM Levelpath HEADWATERS (1 & 0) ##
 echo -e "${startDiv}[$(ts)] - Rasterize NWM Headwaters ${hucNumber} ${current_branch_id}"

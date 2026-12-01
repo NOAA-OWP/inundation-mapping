@@ -24,9 +24,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# +++++++++++++++++++++++++++++++++
+# Taudem 5.5
+# Clone the official TauDEM repository
+
 # Clone the official TauDEM repository
 WORKDIR /opt
 
+# +++++++++++++++++++
+# Nov 2026:
+# TauDEM 5.5, but not using their new d8flowDir as it has performance issues
 # Note: --depth 1 means a simple clone and not all of the history, just the recent commit
 # Using TauDEM version 5.5.0
 RUN git clone --branch v5.5.0 --depth 1 https://github.com/dtarb/TauDEM.git \
@@ -37,6 +44,7 @@ WORKDIR /opt/TauDEM/src
 
 # Linux with GCC
 # Configure the project and set the build directory to /taudem_builder/bin
+# cmake engine if you will
 RUN cmake -S . -B /opt/TauDEM/build \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=/usr/bin/gcc \
@@ -44,14 +52,16 @@ RUN cmake -S . -B /opt/TauDEM/build \
     -DMPI_C_COMPILER=/usr/bin/mpicc \
     -DMPI_CXX_COMPILER=/usr/bin/mpicxx
 
-# Compile the files using the configured folder and compile for only the ones we want
+# # Compile the files using the configured folder and compile for only the ones we want
 RUN cmake --build /opt/TauDEM/build --target flowdircond \
-    streamnet gagewatershed catchhydrogeo d8flowdir pitremove
+    streamnet gagewatershed catchhydrogeo pitremove
+    # streamnet gagewatershed catchhydrogeo d8flowdir pitremove    
 
 ARG TAUDEM_BIN_DIR=/TauDEM_builder/bin
 RUN mkdir -p $TAUDEM_BIN_DIR \
     && cd /opt/TauDEM/build \
-    && cp flowdircond streamnet gagewatershed catchhydrogeo d8flowdir pitremove ${TAUDEM_BIN_DIR}/
+    && cp flowdircond streamnet gagewatershed catchhydrogeo pitremove ${TAUDEM_BIN_DIR}/
+    # && cp flowdircond streamnet gagewatershed catchhydrogeo d8flowdir pitremove ${TAUDEM_BIN_DIR}/
 
 ENV OMPI_ALLOW_RUN_AS_ROOT=1 \
     OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
@@ -246,8 +256,6 @@ ENV WBT_EXE_PATH=/usr/local/lib/python3.12/dist-packages/whitebox/WBT/whitebox_t
 # You should never need any other whitebox adjustments other than adding:
 # wbt.verbose = False to each time you use it. ie) See agreedem.py for an example.
 RUN python -c "import whitebox; whitebox.download_wbt(reset=True)"
-# Defaults wbt.set_max_procs(1) but can be overridden 
-ENV RAYON_NUM_THREADS=1
 
 
 RUN echo "++++++++++++++++++++++++++++++++++++++++++++++" \

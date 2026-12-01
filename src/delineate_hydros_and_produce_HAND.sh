@@ -34,7 +34,7 @@ if [[ "$mask_leveed_area_toggle" == "True"  &&  -f "${tempHucDataDir}/LeveeProte
 fi
 
 ## D8 FLOW ACCUMULATIONS ##
-echo -e "${startDiv}[$(ts)] - D8 Flow Accumulations ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}[$(ts)] - D8 Flow Accumulations (Headwaters) ${hucNumber} ${current_branch_id}"
 args=(
     -fd "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
     -fa "${tempCurrentBranchDataDir}/flowaccum_d8_burned_filled_${current_branch_id}.tif"
@@ -94,20 +94,20 @@ python3 "${srcDir}/run_taudem_subprocess.py" flowdircond "${args[@]}"
 # We will just remove the p temp file later.
 echo -e "${startDiv}[$(ts)] - D8 Slopes from DEM ${hucNumber} ${current_branch_id}"
 # date -u
-# args=(
-#     -n "${ncores_fd}"
-#     -t "${taudemDir}"
-#     -fel "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
-#     -sd8 "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_${current_branch_id}.tif"
-#     -p "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_temp_flowdir_${current_branch_id}.tif"    
-# )
-# python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
-
+    # -n "${ncores_fd}"
 args=(
+    -t "${taudemDir2}"
     -fel "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
     -sd8 "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_${current_branch_id}.tif"
+    # -p "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_temp_flowdir_${current_branch_id}.tif"    
 )
-python3 "${srcDir}/d8flowdir.py" "${args[@]}"
+python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
+
+# args=(
+#     -fel "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
+#     -sd8 "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_${current_branch_id}.tif"
+# )
+# python3 "${srcDir}/d8flowdir.py" "${args[@]}"
 
 ## STREAMNET FOR REACHES ##
 echo -e "${startDiv}[$(ts)] - Stream Net for Reaches ${hucNumber} ${current_branch_id}"
@@ -144,8 +144,8 @@ python3 "${srcDir}/split_flows.py" "${args[@]}"
 
 ## GAGE WATERSHED FOR REACHES ##
 echo -e "${startDiv}[$(ts)] - Gage Watershed for Reaches ${hucNumber} ${current_branch_id}"
+    # -n ${ncores_gw}
 args=(
-    -n ${ncores_gw}
     -t "${taudemDir}"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
     -gw "${tempCurrentBranchDataDir}/gw_catchments_reaches_${current_branch_id}.tif"
@@ -165,8 +165,8 @@ python3 "${srcDir}/reachID_grid_to_vector_points.py" "${args[@]}"
 
 ## GAGE WATERSHED FOR PIXELS ##
 echo -e "${startDiv}[$(ts)] - Gage Watershed for Pixels ${hucNumber} ${current_branch_id}"
+    # -n "${ncores_gw}"
 args=(
-    -n "${ncores_gw}"
     -t "${taudemDir}"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
     -gw "${tempCurrentBranchDataDir}/gw_catchments_pixels_${current_branch_id}.tif"
