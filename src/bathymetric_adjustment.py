@@ -11,6 +11,7 @@ from argparse import ArgumentParser
 from os.path import join
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 
 from src.utils.shared_functions import setup_file_logger
@@ -84,6 +85,11 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         if 'Bathymetry_source' in src_df.columns:
             src_df = src_df.drop(columns='Bathymetry_source')
 
+        # TODO: Dec 2, 2026:  Should we just jump out if none of the feature_id's in the crosswalk are in the
+        # bathy data?  (ie bathy_data.ID (feature_id = crosswalk.feature_id))?
+
+        # Heidi will get back to me.. has a fix
+
         # Merge in missing bathy data and fill Nans
         try:
             src_df = src_df.merge(
@@ -106,8 +112,8 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
                 .reset_index(drop=True)
             )
             # TODO: Nov 2026: Added a card for this fix  (1972). Appears every one might fail. not sure
-            # logging.warning(f"  Branch: {branch} - pd.errors.MergeError exception found."
-            #                " PS.. do we need to check something to avoid an exception?")
+            logging.warning(f"  Branch: {branch} - pd.errors.MergeError exception found."
+                           " PS.. do we need to check something to avoid an exception?")
 
             # reconciled_bathy_data = bathy_data.groupby('feature_id')[
             #     ['missing_xs_area_m2', 'missing_wet_perimeter_m']
@@ -135,7 +141,14 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # Recalc discharge with adjusted geometries
         src_df['WettedPerimeter (m)'] = src_df['WettedPerimeter (m)'] + src_df['missing_wet_perimeter_m']
         src_df['WetArea (m2)'] = src_df['WetArea (m2)'] + src_df['missing_xs_area_m2']
-        src_df['HydraulicRadius (m)'] = src_df['WetArea (m2)'] / src_df['WettedPerimeter (m)']
+
+        # TEMP until Heidi's fixes come in ???
+        # src_df['HydraulicRadius (m)'] = src_df['WetArea (m2)'] / src_df['WettedPerimeter (m)']        
+        # Calculate only if BOTH are not zero; otherwise keep col_1 as is
+        wet_condition = (src_df['WetArea (m2)'] != 0) | (src_df['WettedPerimeter (m)'] != 0)
+        src_df['HydraulicRadius (m)'] = np.where(wet_condition,
+                                                 src_df['WetArea (m2)'] / src_df['WettedPerimeter (m)'], 0)
+
         src_df['HydraulicRadius (m)'] = src_df['HydraulicRadius (m)'].fillna(0)
         src_df['Discharge (m3s-1)'] = (
             src_df['WetArea (m2)']
