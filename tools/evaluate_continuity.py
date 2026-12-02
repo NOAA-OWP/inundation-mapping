@@ -49,6 +49,8 @@ def evaluate_continuity(
 
     actual_discharges, expected_discharges = [], []
     expected_dischages_dict = dict()
+    # Oct 2026: Consider changing this to itertuples is it much faster than iterrows for geodataframes.
+    # but only for GeoDataframes. Then use row.index (geometry.index in this case)
     for idx, reach in stream_network.iterrows():
         hydroId = reach['HydroID']
 
@@ -65,8 +67,14 @@ def evaluate_continuity(
     actual_discharges, expected_discharges = np.array(actual_discharges), np.array(expected_discharges)
 
     # add to stream_network
-    expected_discharges_df = pd.DataFrame.from_dict(
-        expected_dischages_dict, orient='index', columns=['expected_discharges']
+    # Stops the new Pandas4Warning: Constructing DataFrame from a list of sequences
+    # with mismatched lengths is deprecated
+    # expected_discharges_df = pd.DataFrame.from_dict(
+    #     expected_dischages_dict, orient='index', columns=['expected_discharges']
+    # )
+    expected_discharges_df = pd.DataFrame(
+        {'expected_discharges': list(expected_dischages_dict.values())},
+        index=expected_dischages_dict.keys()
     )
     stream_network = stream_network.merge(
         expected_discharges_df, left_on='HydroID', right_index=True, how='left'

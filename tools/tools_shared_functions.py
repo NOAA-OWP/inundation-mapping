@@ -2183,21 +2183,21 @@ def calculate_metrics_from_agreement_raster(agreement_raster):
 def csi(TP, FP, FN, TN=None):
     '''Critical Success Index'''
 
-    return TP / (FP + FN + TP)
+#     return TP / (FP + FN + TP)
 
+# Nov 2026: Appears to not be used
+# def tpr(TP, FP, FN, TN=None):
+#     '''True Positive Rate'''
 
-def tpr(TP, FP, FN, TN=None):
-    '''True Positive Rate'''
+#     return TP / (TP + FN)
 
-    return TP / (TP + FN)
+# Nov 2026: Appears to not be used
+# def far(TP, FP, FN, TN=None):
+#     '''False Alarm Rate'''
 
+#     return FP / (TP + FP)
 
-def far(TP, FP, FN, TN=None):
-    '''False Alarm Rate'''
-
-    return FP / (TP + FP)
-
-
-def mcc(TP, FP, FN, TN=None):
-    '''Matthew's Correlation Coefficient'''
-    return (TP * TN - FP * FN) / np.sqrt((TP + FP) * (TP + FN) * (TN + FP) * (TN + FN))
+# Nov 2026: Appears to not be used
+# def mcc(TP, FP, FN, TN=None):
+#     '''Matthew's Correlation Coefficient'''
+#     return (TP * TN - FP * FN) / np.sqrt((TP + FP) * (TP + FN) * (TN + FP) * (TN + FN))
