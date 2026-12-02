@@ -315,7 +315,7 @@ def __inundate_in_huc(
 def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
     """
     Parameters
-        ----------
+    ----------
         rem : np.ndarray
             Relative elevation model values which will be replaced by inundation depth values
         catchments : np.ndarray
@@ -328,6 +328,10 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
             Shape of latitude coordinates
         nodata_c : int
             Nodata value to use for catchment values
+
+    Notes
+    -----
+    Internally, the catchment is RLE encoded to significantly improve runtime during the stage lookup.
     """
     valid = catchment != nodata_c
 
@@ -335,12 +339,37 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
     vr = rem[valid]
 
     keys, values = stage_dict
-    idx = np.searchsorted(keys, vc)
-    np.minimum(idx, len(keys)-1, out=idx)
-    mask = keys[idx] == vc
+    if vc.size > 0 and len(keys) > 0:
+        is_run_end = np.empty(vc.size, dtype=bool)
+        np.not_equal(vc[:-1], vc[1:], out=is_run_end[:-1])
+        is_run_end[-1] = True
+        run_ends = np.flatnonzero(is_run_end)
+        del is_run_end
+    
+        run_values = vc[run_ends]
+        run_lengths = np.empty_like(run_ends)
+        run_lengths[0] = run_ends[0] + 1
+        np.subtract(run_ends[1:], run_ends[:-1], out=run_lengths[1:])
+        del run_ends
+    
+        # Lookup only the compressed run values
+        run_idx = np.searchsorted(keys, run_values)
+        np.minimum(run_idx, len(keys) - 1, out=run_idx)
+        run_mask = keys[run_idx] == run_values
+        del run_values
 
-    if np.any(mask):
-        depths = values[idx]
+        if np.any(run_mask):
+            mask = np.repeat(run_mask, run_lengths)
+            depths = values[np.repeat(run_idx, run_lengths)]
+        else:
+            mask = None
+    else:
+        mask = None
+
+    if mask is None:
+        vr.fill(0)
+        vc *= -1
+    else:
         np.subtract(depths, vr, out=depths, where=mask)
 
         tmp = vr >= 0
@@ -354,10 +383,7 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
         mask = np.logical_not(mask, out=mask)
         vr[mask] = 0
         vc[mask] *= -1
-    else:
-        vr.fill(0)
-        vc *= -1
-    del mask
+        del mask
 
     # Copy back to rem and catchment arrays
     rem[valid] = vr
