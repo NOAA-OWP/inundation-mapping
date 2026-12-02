@@ -308,24 +308,11 @@ rd_depression_filling "${args[@]}"
 # do not want it a this point.
 # We will just remove the sf8 temp file later.
 echo -e "${startDiv}[$(ts)] - D8 Flow Directions on Burned DEM $hucNumber ${branch_zero_id}"
-
-#     # -n "$ncores_fd"
-# args=(
-#     -t "${taudemDir2}"
-#     -fel "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
-#     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${branch_zero_id}.tif"
-#     -sd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_temp_slope_${branch_zero_id}.tif"    
-# )
-# python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
-
 args=(
     -dem "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
     -fd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${branch_zero_id}.tif"
 )
 python3 "${srcDir}/d8flowdir.py" "${args[@]}"
-# date -u
-# echo "test abort"
-# return 1
 
 ## MAKE A COPY OF THE DEM and DEM DIFF FOR BRANCH 0
 echo -e "${startDiv}[$(ts)] - Copying DEM to Branch 0"
@@ -451,7 +438,6 @@ fi
 ## call src adjustments..Pass False as an argument to flag it is not a rerun of calibration. 
 echo -e "${startDiv}[$(ts)] - Starting Calibration Processing ${hucNumber}"
 $srcDir/calibrate_rating_curves.sh "False" $jobBranchLimit $hucNumber
-echo "...................................."
 
 # -------------------
 ## Start the local csv branch list
@@ -459,15 +445,15 @@ echo -e $startDiv"[$(ts)] - Generating Branch List that have successfully comple
 python3 $srcDir/generate_branch_list_csv.py -o $branch_list_csv_file -u $hucNumber
 
 # -------------------
-echo "---- HUC $hucNumber - branches have now been processed"
-Calc_Duration "Duration for processing branches : " $branch_processing_start_time
-echo
+echo "---- HUC $hucNumber - non-zero branches have now been processed"
+Calc_Duration "Duration for processing all non-zero branches : " $branch_processing_start_time
 total_branches=$(wc -l < $branch_list_csv_file)
 
 # -------------------
 # WRITE TO LOG FILE CONTAINING ALL HUC PROCESSING TIMES
-echo -e $startDiv"[$(ts)] - Calculating branch durations"
+echo -e $startDiv"[$(ts)] - Calculating branch duration reports"
 total_duration_display="${hucNumber},$(Calc_Time "${huc_start_time}"),$(Calc_Time_Minutes_in_Percent "${huc_start_time}"),${total_branches},${branch0},${branch0_percent},${branches},${branches_percent}"
 echo -e "${total_duration_display}" >> "${tempHucDataDir}/processing_time_${hucNumber}.txt"
+echo ""
 
 # let the script return whatever code it wants unless controlled exit like calibrate_rating_curves.sh

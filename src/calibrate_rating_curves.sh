@@ -10,6 +10,7 @@ calibration_rerun=$1
 jobBranchLimit=$2
 hucNumber=$3
 
+source ${srcDir}/bash_functions.env
 
 # ***************
 # IMPORTANT NOTES:
@@ -40,14 +41,13 @@ hucNumber=$3
 # NOTE: Nov 9, 2026
 # For reasons yet unknown, despite having the bash declarations above, not all 
 
-echo "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
+echo ""
 if [ "$calibration_rerun" = "true" ]; then
     echo "---- Rerunning Calibration for HUC $hucNumber"
 else
     echo "---- Start of Calibration for HUC $hucNumber"
 fi
 echo "---- Started: `date -u`"
-echo
 
 # Check if it is a calibration rerun or not
 if [ "$calibration_rerun" = "true" ]; then
@@ -113,7 +113,7 @@ fi
 
 ## RUN SYNTHETIC RATING CURVE CALIBRATION W/ USGS GAGE RATING CURVES ##
 if [ "$src_adjust_usgs" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
-    echo -e"${startDiv}[$(ts)] - Performing SRC adjustments using USGS rating curve database"
+    echo -e "${startDiv}[$(ts)] - Performing SRC adjustments using USGS rating curve database"
     # Run SRC Optimization routine using USGS rating curve data (WSE and flow @ NWM recur flow values)
     python3 ${srcDir}/src_adjust_usgs_rating_trace.py \
         -huc-dir ${tempHucDataDir} \

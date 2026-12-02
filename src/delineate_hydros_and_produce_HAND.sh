@@ -93,21 +93,11 @@ python3 "${srcDir}/run_taudem_subprocess.py" flowdircond "${args[@]}"
 # do not want it a this point.
 # We will just remove the p temp file later.
 echo -e "${startDiv}[$(ts)] - D8 Slopes from DEM ${hucNumber} ${current_branch_id}"
-# date -u
-    # -n "${ncores_fd}"
 args=(
-    -t "${taudemDir2}"
-    -fel "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
+    -dem "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
     -sd8 "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_${current_branch_id}.tif"
-    # -p "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_temp_flowdir_${current_branch_id}.tif"    
 )
-python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
-
-# args=(
-#     -fel "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
-#     -sd8 "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_${current_branch_id}.tif"
-# )
-# python3 "${srcDir}/d8flowdir.py" "${args[@]}"
+python3 "${srcDir}/d8flowdir.py" "${args[@]}"
 
 ## STREAMNET FOR REACHES ##
 echo -e "${startDiv}[$(ts)] - Stream Net for Reaches ${hucNumber} ${current_branch_id}"
