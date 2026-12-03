@@ -364,9 +364,8 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
         run_mask = keys[run_idx] == run_values
         del run_values
 
-        if np.any(run_mask):
+        if matched := np.any(run_mask):
             # Expand the runs back to their original size
-            matched = True
             mask = np.repeat(run_mask, run_lengths)
             depths = np.repeat(values[run_idx], run_lengths)
 
