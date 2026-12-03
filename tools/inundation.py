@@ -327,19 +327,20 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
     Internally, the catchment is RLE encoded to significantly improve runtime during the stage lookup.
     The rem and catchments arrays are assumed to be C-contiguous.
     """
-    if not rem.flags.c_contiguous or not catchment.flags.c_contiguous:
-        raise ValueError("C contiguous arrays expected")
-    
+    c_contig = rem.flags.c_contiguous and catchment.flags.c_contiguous
+
     valid = catchment != nodata_c
     all_valid = valid.all()
 
-    if all_valid:
+    if all_valid and c_contig:
         # Use 1D views. Modifies data in place avoiding an expensive copy.
         vc = catchment.ravel()
         vr = rem.ravel()
+        copy_back = False
     else:
         vc = catchment[valid]
         vr = rem[valid]
+        copy_back = True
 
     keys, values = stage_dict
     matched = False
@@ -389,7 +390,7 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
         vc[mask] *= -1
         del mask
 
-    if not all_valid:
+    if copy_back:
         # Copy back to rem and catchment arrays
         rem[valid] = vr
         catchment[valid] = vc
