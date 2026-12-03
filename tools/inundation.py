@@ -342,6 +342,7 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
         vr = rem[valid]
 
     keys, values = stage_dict
+    matched = False
     if vc.size > 0 and len(keys) > 0:
         # RLE compress the valid catchement pixels
         is_run_end = np.empty(vc.size, dtype=bool)
@@ -364,14 +365,11 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
 
         if np.any(run_mask):
             # Expand the runs back to their original size
+            matched = True
             mask = np.repeat(run_mask, run_lengths)
-            depths = values[np.repeat(run_idx, run_lengths)]
-        else:
-            mask = None
-    else:
-        mask = None
+            depths = np.repeat(values[run_idx], run_lengths)
 
-    if mask is None:
+    if not matched:
         vr.fill(0)
         vc *= -1
     else:
@@ -384,6 +382,7 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
         del tmp
         # mask = mask & (vr >= 0) & (depths >= min_value)
         np.copyto(vr, depths, where=mask)
+        del depths
 
         mask = np.logical_not(mask, out=mask)
         vr[mask] = 0
