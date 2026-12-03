@@ -327,9 +327,14 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
     Internally, the catchment is RLE encoded to significantly improve runtime during the stage lookup.
     """
     valid = catchment != nodata_c
-
-    vc = catchment[valid]
-    vr = rem[valid]
+    all_valid = valid.all()
+    
+    if all_valid:
+        vc = catchment.ravel()
+        vr = rem.ravel()
+    else:
+        vc = catchment[valid]
+        vr = rem[valid]
 
     keys, values = stage_dict
     if vc.size > 0 and len(keys) > 0:
@@ -380,13 +385,14 @@ def _fast_inundate(rem, catchment, stage_dict, nodata_c, min_value):
         vc[mask] *= -1
         del mask
 
-    # Copy back to rem and catchment arrays
-    rem[valid] = vr
-    catchment[valid] = vc
+    if not all_valid:
+        # Copy back to rem and catchment arrays
+        rem[valid] = vr
+        catchment[valid] = vc
 
-    np.logical_not(valid, out=valid)
-    rem[valid] = 0
-    catchment[valid] = nodata_c
+        np.logical_not(valid, out=valid)
+        rem[valid] = 0
+        catchment[valid] = nodata_c
     return rem, catchment
 
 
