@@ -27,6 +27,13 @@ This PR updates the Ripple whitelist and domains  for HydroVIS November Release.
 - `/data/ripple`
     - remove_blacklisted_streams_and_ripple_model_domain_gaps.py: The whole workflow has been changed.
     - terrain_agreement_metrics_analysis.py
+## v4.10.3.2 - 2026-11-06 - [PR##1946](https://github.com/NOAA-OWP/inundation-mapping/pull/1946)
+
+Bug fix for a missing `nhdplus_path` variable when running Guam in `data/nhdplus/preprocess_nhdplus.py`.
+
+### Changes
+
+- `data/nhdplus/preprocess_nhdplus.py`: Restructured the variables that build the file paths.
 
 <br/>
 
@@ -141,7 +148,7 @@ This PR smooths out some outstanding quirks found after merging the CatFIM reorg
 - `tools/lofi/probabilistic_inundation.py`: Optimize src subdivision routine. 
 - `tools/lofi/probabilistic_version.py`: Update version of LoFI.
 - `tools/tools_shared_functions.py`: Import gval only when necessary.
-<br />
+
 
 ## v4.10.1.0 - 2026-08-21 - [PR#1869](https://github.com/NOAA-OWP/inundation-mapping/pull/1869)
 
