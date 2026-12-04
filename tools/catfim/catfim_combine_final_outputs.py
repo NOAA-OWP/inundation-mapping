@@ -603,14 +603,14 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
         # ------
         # Compile and save library GDFs
 
-        # HUC-sorting process (only necessary if we are combining multiple runs and need to select which run to use for each HUC))
-        # gdfs_library = merge_library_gpkgs(library_gpkg_path_list, huc_outputs_df) # TODO: Removed for now, update with cleaner logic on when to use this
+        # HUC-sorting process
+        gdfs_library = merge_library_gpkgs(library_gpkg_path_list, huc_outputs_df)
 
-        # No HUC overlap
-        gdfs_library = []
-        for library_gpkg_path in library_gpkg_path_list:
-            gdf_library = gpd.read_file(library_gpkg_path)
-            gdfs_library.append(gdf_library)
+        # # No HUC overlap TODO: Decide if we want to simplify processing for non overlapping HUC outputs
+        # gdfs_library = []
+        # for library_gpkg_path in library_gpkg_path_list:
+        #     gdf_library = gpd.read_file(library_gpkg_path)
+        #     gdfs_library.append(gdf_library)
 
         if len(gdfs_library) > 0:
             logging.info('Begin saving compiled library data...')
@@ -627,13 +627,13 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
         # Compile and save sites GDFs
 
         # HUC sorting process (only necessary if we are combining multiple runs and need to select which run to use for each HUC))
-        # gdfs_sites = merge_sites_gpkgs(sites_gpkg_path_list, huc_outputs_df) # TODO: Removed for now, update with cleaner logic on when to use this
+        gdfs_sites = merge_sites_gpkgs(sites_gpkg_path_list, huc_outputs_df) # TODO: Removed for now, update with cleaner logic on when to use this
 
-        # No HUC overlap # TODO: Add logic on when to use this (or to check for HUC overlap)
-        gdfs_sites = []
-        for sites_gpkg_path in sites_gpkg_path_list:
-            gdf_sites = gpd.read_file(sites_gpkg_path)
-            gdfs_sites.append(gdf_sites)
+        # # No HUC overlap # TODO: Add logic on when to use this (or to check for HUC overlap)
+        # gdfs_sites = []
+        # for sites_gpkg_path in sites_gpkg_path_list:
+        #     gdf_sites = gpd.read_file(sites_gpkg_path)
+        #     gdfs_sites.append(gdf_sites)
 
         if len(gdfs_sites) > 0:
             logging.info('Begin saving compiled sites data...')
