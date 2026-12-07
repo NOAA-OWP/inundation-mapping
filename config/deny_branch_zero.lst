@@ -33,7 +33,11 @@ dem_burned_filled_{}.tif
 dem_lateral_thalweg_adj_{}.tif
 dem_meters_{}.tif
 dem_thalwegCond_{}.tif
-dem_d8_{}.tif
+dem_d8_flat_fixed_dem_burned_filled_{}.tif
+dem_d8_flat_fixed_dem_lateral_thalweg_adj_{}.tif
+dem_d8_max_drop_dem_lateral_thalweg_adj_{}.tif
+dem_d8_wbt_pntr_dem_burned_filled_{}.tif
+dem_d8_wbt_pntr_dem_lateral_thalweg_adj_{}.tif
 flowaccum_d8_burned_filled_{}.tif
 flowdir_d8_burned_filled_{}.tif
 flowdir_d8_burned_filled_flows_{}.tif

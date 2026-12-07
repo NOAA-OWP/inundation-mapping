@@ -273,7 +273,7 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_path = setup_file_logger(log_dir, f"subdiv_src_nonmonotonic_src_adjustment")
 
-    print(f"Logs will be saved to {log_file_path}")
+    # print(f"Logs will be saved to {log_file_path}")
     logging.debug("Start of processing nonmonotonic adjs")    
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')

@@ -290,7 +290,7 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_path = setup_file_logger(log_dir, "thalweg_notches_adjustment")
-    print(f'Writing progress to log file here: {log_file_path}')
+    # print(f'Writing progress to log file here: {log_file_path}')
     
     try:
         stage_interval = 0.3048  # float(os.getenv('stage_interval_meters'))

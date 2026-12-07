@@ -1042,7 +1042,7 @@ def log_create_blacklist(metrics_dir, out_dir):
     log_file_name = f'process_ripple_STREAMS_{timestamp}.log'
     log_file_path = os.path.join(out_dir, log_file_name)
 
-    print(f'Writing progress to log file here: {log_file_path}')
+    # print(f'Writing progress to log file here: {log_file_path}')
 
     log_text = ''
     log_text += f'START TIME: {begin_time}\n'

@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 from multiprocessing import Pool
-from pathlib import Path
+# from pathlib import Path
 
 import pandas as pd
 
@@ -16,6 +16,9 @@ from utils.shared_variables import DOWNSTREAM_THRESHOLD
 
 from src.utils.shared_functions import setup_file_logger
 
+pd.set_option("display.max_rows", 500)
+pd.set_option("display.max_columns", None)
+pd.set_option("display.width", 200)
 
 '''
 The script ingests a RAS2FIM rating curve csv and a NWM flow recurrence interval database.
@@ -172,20 +175,33 @@ def create_ras2fim_rating_database(huc_ras_input_file, ras_elev_df, nwm_recurr_f
                 'source',
             ]
         ]
+
+        logging.debug("-----------------------------")
+        logging.debug(f'Number of calc_df records: {len(calc_df)}')
+        logging.debug("-----------------------------")
         final_df = pd.concat([final_df, calc_df], ignore_index=True)
         # Log any negative HAND elev values and remove from database
-        logging.debug('Warning: Negative HAND stage values -->')
-        logging.debug(calc_df[calc_df['hand'] < 0].to_string())
-        logging.debug("")
+
+        neg_calc_df = calc_df[calc_df['hand'] < 0]
+        if not neg_calc_df.empty:
+            logging.debug('Warning: Negative HAND stage values -->')
+            logging.debug(f"Recs affected: {len(neg_calc_df)}")
+            logging.debug(neg_calc_df)
+            logging.debug("")
+        neg_calc_df = None
 
         final_df = final_df[final_df['hand'] > 0]
         # Log any signifant differences btw the NWM flow value and closest RAS2FIM rating flow
         # (this ensures that we consistently sample the RAS2FIM rating curves at
         # known intervals - NWM recur flow)
 
-        logging.debug("Warning: Large variance (>10%) between NWM flow and closest RAS2FIM flow -->")
-        logging.debug(calc_df[calc_df['check_variance'] > 0.1].to_string())
-        logging.debug("")
+        check_variance_df = calc_df[calc_df['check_variance'] > 0.1]
+        if not check_variance_df.empty:
+            logging.debug("Warning: Large variance (>10%) between NWM flow and closest RAS2FIM flow -->")
+            logging.debug(f"Recs affected: {len(check_variance_df)}")            
+            logging.debug(check_variance_df)
+            logging.debug("")
+        check_variance_df = None
 
         final_df = final_df[final_df['check_variance'] < 0.1]
         # Get datestamp from ras2fim rating curve file to use as coll_time attribute in hydroTable.csv
@@ -199,13 +215,13 @@ def create_ras2fim_rating_database(huc_ras_input_file, ras_elev_df, nwm_recurr_f
     logging.debug("ras2fim_rc_nwm_recurr.csv saved")
 
     # Output log text to log file
-    logging.debug('#########')
-    logging.debug("Total entries per RAS2FIM point location (feature_id) -->")
-    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')
-    logging.debug(loc_id_df.to_string())
-    logging.debug("Total entries per NWM recur value -->")
-    recur_count_df = final_df.groupby(['nwm_recur']).size().reset_index(name='count')
-    logging.debug(recur_count_df.to_string())
+    # logging.debug('#########')
+    # logging.debug("Total entries per RAS2FIM point location (feature_id) -->")
+    # loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')
+    # logging.debug(loc_id_df.to_string())
+    # logging.debug("Total entries per NWM recur value -->")
+    # recur_count_df = final_df.groupby(['nwm_recur']).size().reset_index(name='count')
+    # logging.debug(recur_count_df.to_string())
     return final_df
 
 
@@ -259,7 +275,7 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
                 "catchments_poly_path": catchments_poly_path,
                 "debug_outputs_option": is_debug,
                 "source_tag": source_tag,
-                "merge_prev_adj=False": merge_prev_adj,
+                "merge_prev_adj": merge_prev_adj,
                 "down_dist_thresh": DOWNSTREAM_THRESHOLD
                 }
         procs_list.append(args)
@@ -278,7 +294,7 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
     # TODO: Nov 2026: This is temp as with this MP setup, child workers can not write to logs
     # so we will send back log text and an error bool so we can shut down the downstream tools if it fails.
     # Once we do, we can use logging.info, .debug, .warning, etc
-    for log_text_list, has_error in map_output:
+    for log_text_list, has_error in results:
         if has_error:
             for item in log_text_list:
                 logging.error(item)  # Note.. error type
@@ -301,7 +317,7 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
 
     ## Create output dir for log and ras2fim rc database
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, "log_ras2fim_rc_src_adjust")
+    log_file_path = setup_file_logger(log_dir, "ras2fim_rc_src_adjust")
     logging.info("Start src adjust ras2fim rating")
     print(f"Logs will be saved to {log_file_path}")
     logging.debug('START TIME: ' + str(begin_time))

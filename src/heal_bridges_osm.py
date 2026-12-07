@@ -232,17 +232,9 @@ def process_bridges_in_huc(
     return
 
 def flow_lookup(stages, hydroid, hydroTable):
+
+    # TODO: Dec 2026: See notes in aggregate_branches_by_huc -> aggregate_building_fimpact about flow_lookup
     single_hydroTable = hydroTable.loc[hydroTable.HydroID == hydroid].sort_values(by=["feature_id", "stage"])
-
-    # print("--------------")
-    # print(single_hydroTable.head(2)[['feature_id', 'stage', 'discharge_cms']])
-
-    # print(f"In Flow Lookup for hydroid {hydroid} and len of single_hydroTable is {len(single_hydroTable)}")
-    # print(single_hydroTable.loc[:, 'stage'], single_hydroTable.loc[:, 'discharge_cms'])
-
-    # print("All done for now")
-    # sys.exit()
-
     return_flows = np.interp(
         stages, single_hydroTable.loc[:, 'stage'], single_hydroTable.loc[:, 'discharge_cms']
     )
@@ -250,18 +242,7 @@ def flow_lookup(stages, hydroid, hydroTable):
 
 
 def flows_from_hydrotable(bridge_pnts, hydroTable):
-
-    # hydro_ids = hydroTable['HydroID'].unique().tolist()
-    # for hydro_id in hydro_ids:
-    #     single_hydroTable = hydroTable.loc[hydroTable.HydroID == hydro_id].sort_values(by="stage")
-
-    #     print("++++++++++++++++++")
-    #     print(single_hydroTable.info())
-    #     print(single_hydroTable.head(2))
-
-        # print("------- All Done")
-        # sys.exit(1)
-
+    # TODO: Dec 2026: See notes in aggregate_branches_by_huc -> aggregate_building_fimpact about flow_lookup
     bridge_pnts[['threshold_discharge', 'threshold_discharge75']] = bridge_pnts.apply(
         lambda row: flow_lookup((row.threshold_hand, row.threshold_hand_75), row.HydroID, hydroTable),
         axis=1,
@@ -275,119 +256,6 @@ def flows_from_hydrotable(bridge_pnts, hydroTable):
     bridge_pnts['threshold_discharge_75_cfs'] = bridge_pnts['threshold_discharge75'] * 35.3147
 
     return bridge_pnts
-
-# 2. Optimized lookup function using raw numpy arrays from the dictionary
-# def fast_flow_lookup(stages, hydroid, lookup_dict):
-#     if hydroid in lookup_dict:
-#         h_stages, h_flows = lookup_dict[hydroid]
-#         return np.interp(stages, h_stages, h_flows)
-#     return [np.nan, np.nan]
-
-
-# def flows_from_hydrotable(bridge_pnts, hydroTable):
-#     bridge_pnts[['threshold_discharge', 'threshold_discharge75']] = bridge_pnts.apply(
-#         lambda row: flow_lookup((row.threshold_hand, row.threshold_hand_75), row.HydroID, hydroTable),
-#         axis=1,
-#         result_type='expand',
-#     )
-
-    # 1. Pre-sort and pre-build a dictionary mapping HydroID -> (stages, discharges)
-    # hydroTable_sorted = hydroTable.sort_values('HydroID', 'stage')
-    # hydro_dict = {
-    #     hydroid: (sub_df['stage'].to_numpy(), sub_df['discharge_cms'].to_numpy())
-    #     for hydroid, sub_df in hydroTable_sorted.groupby('HydroID')
-    # }
-
-    # # 3. Execute using list comprehension over itertuples
-    # bridge_pnts[['threshold_discharge', 'threshold_discharge75']] = [
-    #     fast_flow_lookup(
-    #         (row.threshold_hand, row.threshold_hand_75), row.HydroID, hydro_dict
-    #     )
-    #     for row in bridge_pnts.itertuples(index=False)
-    # ]
-
-    # Convert stages and dischrages to ft and cfs respectively
-    # bridge_pnts['threshold_hand_ft'] = bridge_pnts['threshold_hand'] * 3.28084
-    # bridge_pnts['threshold_hand_75_ft'] = bridge_pnts['threshold_hand_75'] * 3.28084
-    # bridge_pnts['threshold_discharge_cfs'] = bridge_pnts['threshold_discharge'] * 35.3147
-    # bridge_pnts['threshold_discharge_75_cfs'] = bridge_pnts['threshold_discharge75'] * 35.3147
-
-    # return bridge_pnts
-
-
-# def flow_lookup(stages, hydroid, hydroTable):
-#     # 1. Filter and sort by stage in one step to ensure correct interpolation
-#     subset = hydroTable[hydroTable.HydroID == hydroid].sort_values('stage')
-    
-#     # 2. Extract underlying NumPy arrays directly for a massive speed boost
-#     x = subset['stage'].to_numpy()
-#     y = subset['discharge_cms'].to_numpy()
-    
-#     # 3. Perform interpolation
-#     return np.interp(stages, x, y)
-
-# def flows_from_hydrotable(bridge_pnts, hydroTable):
-
-#     print("Here 1 in flows_from_hydrotable")
-#     if bridge_pnts.empty:
-#         raise ValueError("bridge_pnts is empty")
-
-#     # Oct 2026: Breaking this up allows for some opportunities to make it much faster.
-#     # Breaking it up also helps debug if something goes wrong without compromising performance.
-#     '''
-#     # Chat AI's response:
-#     Why this is expensive:
-
-#     - bridge_pnts.apply(..., axis=1) calls Python for every row
-#     - flow_lookup redoes hydroTable.loc[hydroTable.HydroID == hydroid] each time
-#     - That creates a lot of repeated indexing and is the main scalability issue for large bridge lists
-
-#     A better first pass is to build a lookup once, then interpolate in a loop over rows without re-filtering
-#     the whole hydrotable each time.
-#     '''
-
-#     # bridge_pnts[['threshold_discharge', 'threshold_discharge75']] = bridge_pnts.apply(
-#     #     lambda row: flow_lookup((row.threshold_hand, row.threshold_hand_75), row.HydroID, hydroTable),
-#     #     axis=1,
-#     #     result_type='expand',
-#     # )
-
-#     # Build a lookup once per HydroID; sort by stage to keep interpolation monotonic
-#     hydro_table_lookup = {}
-#     for hydroid, group in hydroTable.sort_values("stage").groupby("HydroID", sort=False):
-#         hydro_table_lookup[hydroid] = (
-#             group["stage"].to_numpy(dtype=float),
-#             group["discharge_cms"].to_numpy(dtype=float),
-#         )
-
-#     results = []
-#     for row in bridge_pnts.itertuples():
-#         hydro_id = row.HydroID
-#         if hydro_id not in hydro_table_lookup:
-#             results.append((np.nan, np.nan))
-#             continue
-
-#         stages = (float(row.threshold_hand), float(row.threshold_hand_75))
-#         discharge_vals = flow_lookup(stages, hydro_id, hydro_table_lookup)
-#         results.append(tuple(discharge_vals))
-
-#     bridge_pnts[["threshold_discharge", "threshold_discharge75"]] = pd.DataFrame(
-#         results,
-#         index=bridge_pnts.index,
-#         columns=["threshold_discharge", "threshold_discharge75"],
-#     )
-
-#     # Convert stages and dischrages to ft and cfs respectively
-#     print("Here 2 in flows_from_hydrotable")
-    
-#     bridge_pnts['threshold_hand_ft'] = bridge_pnts['threshold_hand'] * 3.28084
-#     bridge_pnts['threshold_hand_75_ft'] = bridge_pnts['threshold_hand_75'] * 3.28084
-#     bridge_pnts['threshold_discharge_cfs'] = bridge_pnts['threshold_discharge'] * 35.3147
-#     bridge_pnts['threshold_discharge_75_cfs'] = bridge_pnts['threshold_discharge75'] * 35.3147
-
-#     print("Here 3 in flows_from_hydrotable")    
-
-#     return bridge_pnts
 
 
 if __name__ == "__main__":

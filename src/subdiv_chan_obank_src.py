@@ -401,9 +401,9 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
 
     ## initiate log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, f"subdiv_src_{output_suffix}")
+    log_file_path = setup_file_logger(log_dir, f"subdiv_chan_obank_src")
     logging.debug("Start subdiv_chan_obank_src")
-    print(f"Logs will be saved to {log_file_path}")    
+    # print(f"Logs will be saved to {log_file_path}")    
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')    
 

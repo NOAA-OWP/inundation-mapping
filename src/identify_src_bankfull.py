@@ -337,7 +337,7 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
     log_file_path = setup_file_logger(log_dir, "identify_src_bankfull")
 
     logging.debug("Start Identify Src Bankfull")
-    print(f"Logs will be saved to {log_file_path}")
+    # print(f"Logs will be saved to {log_file_path}")
     print('This may take a few minutes...')
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')

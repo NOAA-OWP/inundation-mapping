@@ -669,7 +669,7 @@ def process_longitudinal_flow_adjustment(huc_dir):
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_path = setup_file_logger(log_dir, "longitudinal_filter")
-    print(f'Writing progress to log file here: {log_file_path}')
+    # print(f'Writing progress to log file here: {log_file_path}')
     begin_time = dt.datetime.now(dt.timezone.utc)
 
     logging.debug('START TIME: ' + str(begin_time))

@@ -256,8 +256,7 @@ def update_rating_curve(
             print(msg)
             log_text.append(msg)
             in_error = True  # Stop downstream code processing
-            return in_error, log_text
-
+            return log_text, in_error
 
         ## Calculate calibration coefficient
         df_nvalues = df_nvalues.rename(columns={'hydroid': 'HydroID'})  # rename the previous ManningN column
@@ -321,7 +320,7 @@ def update_rating_curve(
             print(msg)
             log_text.append(msg)
             in_error = False  # TODO: Nov 2026. Should this stop downstream code processing?
-            return in_error, log_text
+            return log_text, in_error
 
         ## Create df with the most recent collection time entry and submitter attribs
         df_updated = df_nvalues[['HydroID', 'coll_time', 'submitter', 'ahps_lid']]  # subset the dataframe
@@ -354,9 +353,9 @@ def update_rating_curve(
         df_nrange = df_nrange.merge(
             df_huc_lid, how='outer', on='HydroID'
         )  # join the df_huc_lid df to add attributes for lid and huc#
-        log_text.append('Statistics for Modified Roughness Calcs -->')
-        log_text.append(df_nrange.to_string())
-        log_text.append('----------------------------------------')
+        # log_text.append('Statistics for Modified Roughness Calcs -->')
+        # log_text.append(df_nrange.to_string())
+        # log_text.append('----------------------------------------')
 
         ## Optional: Output csv with SRC calc stats
         if debug_outputs_option:
@@ -382,7 +381,7 @@ def update_rating_curve(
             print(msg)
             log_text.append(msg)
             in_error = False  # No need to stop downstream processing
-            return in_error, log_text
+            return log_text, in_error
 
         ## Create attributes to traverse the flow network between HydroIDs
         df_nmerge = branch_network_tracer(df_nmerge)
@@ -602,7 +601,7 @@ def update_rating_curve(
 
     log_text.append('  Completed: ' + str(huc) + ' --> branch: ' + str(branch_id))
     log_text.append('#########################################################')
-    print("Completed huc: " + str(huc) + ' --> branch: ' + str(branch_id))
+    # print("Completed huc: " + str(huc) + ' --> branch: ' + str(branch_id))
     return log_text, in_error
 
 

@@ -494,7 +494,7 @@ def run_prep(
     # Create log file for processing records
     log_file_path = setup_file_logger(log_dir, "usgs_rc_src_adjust")
     logging.debug("Start USGS rating curve adj")
-    print(f"Logs will be saved to {log_file_path}")    
+    # print(f"Logs will be saved to {log_file_path}")    
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')
 

@@ -117,6 +117,7 @@ ENV inputsDir=$DATA_DIR/inputs \
 
 ENV GDAL_VERSION=3.12.3 \
     GDAL_CONFIG=/usr/bin/gdal-config \
+    GDAL_DATA=/usr/share/gdal \
     PROJ_DIR=/usr/local/share/proj \
     PROJ_LIB=/usr/local/share/proj \
     PYPROJ_GLOBAL_CONTEXT=ON \

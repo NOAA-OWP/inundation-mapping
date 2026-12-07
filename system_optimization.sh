@@ -129,8 +129,8 @@ export OGR_SQLITE_SYNCHRONOUS=OFF
 
 # Restricts PyArrow to 1 core per process to align with your ProcessPool layout
 # also helps Parquet
-export ARROW_NUM_THREADS=1
-export ARROW_IO_THREADS=1
+# export ARROW_NUM_THREADS=1
+export ARROW_IO_THREADS=4
 # Prevent Memory Fragmentation and Bloat
 # Forces PyArrow's underlying C++ allocator to aggressively release memory 
 # back to the operating system after reading a row group, rather than caching it.
@@ -147,8 +147,12 @@ export ARROW_DEFAULT_MEMORY_POOL=jemalloc
 #  than you want, you can also set export MALLOC_CONF="dirty_decay_ms:1000,muzzy_decay_ms:1000" 
 # to make jemalloc return unused RAM to the OS every second
 
+
+# Memory Allocators (Prevent lock contention for pandas 3.1's 6 C-engine threads)
+export MALLOC_ARENA_MAX=8
+
 # export MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:5000"
-export MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000,background_thread:true"
+export MALLOC_CONF="narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:1000,background_thread:true"
 # jemalloc (MALLOC_CONF): jemalloc to keep freed memory warm for instant reuse rather than constantly handing
 # it back to Linux, while also limiting unnecessary internal arenas since your workers are single-threaded:
 
@@ -158,7 +162,7 @@ export MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000,background
 # Prevent Virtual Memory Arena Proliferation (Crucial for Multi-Processing)
 # By default, glibc creates up to 8 memory arenas per core (64 cores = 512 arenas!).
 # This forces glibc to limit memory pools to 2 per process, stopping memory leaks.
-export MALLOC_ARENA_MAX=2
+#export MALLOC_ARENA_MAX=8
 
 # Impacts screen output for terminals
 export DISPLAY=":0"

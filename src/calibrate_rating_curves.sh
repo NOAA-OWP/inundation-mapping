@@ -71,17 +71,20 @@ if [ "$logitudinal_filter" = "True" ]; then
     python3 $srcDir/longitudinal_flow_adjustment.py -huc-dir $tempHucDataDir
 fi
 
-## RUN BATHYMETRY ADJUSTMENT ROUTINE ##
-if [ "$bathymetry_adjust" = "True" ]; then
-    echo -e "${startDiv}[$(ts)] - Performing Bathymetry Adjustment routine"
-    # Run bathymetry adjustment routine
-    aibathy_toggle=${ai_toggle} #:-0}
-    python3 ${srcDir}/bathymetric_adjustment.py \
-        -huc-dir ${tempHucDataDir} \
-        -bathy-ehydro $bathy_file_ehydro \
-        -bathy-aibased $bathy_file_aibased \
-        -ait $aibathy_toggle
-fi
+# echo "error - aborting"
+# exit 1
+
+# ## RUN BATHYMETRY ADJUSTMENT ROUTINE ##
+# if [ "$bathymetry_adjust" = "True" ]; then
+#     echo -e "${startDiv}[$(ts)] - Performing Bathymetry Adjustment routine"
+#     # Run bathymetry adjustment routine
+#     aibathy_toggle=${ai_toggle} #:-0}
+#     python3 ${srcDir}/bathymetric_adjustment.py \
+#         -huc-dir ${tempHucDataDir} \
+#         -bathy-ehydro $bathy_file_ehydro \
+#         -bathy-aibased $bathy_file_aibased \
+#         -ait $aibathy_toggle
+# fi
 
 ## RUN SYNTHETIC RATING CURVE BANKFULL ESTIMATION ROUTINE ##
 if [ "$src_bankfull_toggle" = "True" ]; then

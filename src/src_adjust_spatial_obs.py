@@ -5,7 +5,8 @@ import datetime as dt
 import logging
 import os
 import sys
-from multiprocessing import Pool
+import traceback
+from multiprocessing import get_context
 
 import geopandas as gpd
 import numpy as np
@@ -16,7 +17,6 @@ import utils.shared_variables as sv
 from src_roughness_optimization import update_rating_curve
 from src.utils.shared_functions import setup_file_logger
 from utils.io import write_geodataframe
-
 
 
 gpd.options.io_engine = "pyogrio"
@@ -55,10 +55,23 @@ Outputs
                                 "layer", and median "HAND" value
 '''
 
+# Unpacks the dictionary in each list items. Only needed as we are using imap and dictionaries
+def _process_points(args):
+    return process_points(**args)
 
 # TODO: Nov 2026: Until we get updated usage of MP that can handle logging
 # we have to stay with log_text inside child workers only.
-def process_points(branch_dir, huc, branch_id, hand_path, catchments_path, catchments_poly_path, water_edge_df, htable_path, is_debug, hydroid_prefix_path):
+# For now, if exceptions occur in some places, the log info are lost defeating the purpose of log tracing
+def process_points(branch_dir,
+                   huc,
+                   branch_id,
+                   hand_path,
+                   catchments_path,
+                   catchments_poly_path,
+                   water_edge_df,
+                   htable_path,
+                   is_debug,
+                   hydroid_prefix_path):
     '''
     This function ingests geodataframe and attributes the point data with its hydroid and HAND values
     before passing a dataframe to the src_roughness_optimization.py workflow.
@@ -81,8 +94,6 @@ def process_points(branch_dir, huc, branch_id, hand_path, catchments_path, catch
     ## Define coords variable to be used in point raster value attribution.
     coords = [(x, y) for x, y in zip(water_edge_df.X, water_edge_df.Y)]
 
-    water_edge_df = water_edge_df.to_crs(sv.DEFAULT_FIM_PROJECTION_CRS)
-
     process_int16 = True
     try:
         with open(hydroid_prefix_path, 'r') as file:
@@ -102,10 +113,10 @@ def process_points(branch_dir, huc, branch_id, hand_path, catchments_path, catch
         )
 
         hydroids = []
-
         for c in catchments_src.sample(coords):
-            c[0] = c[0] if c[0] >= 0 else c[0] * -1
-            hid = int_hid_prefix + c[0] if process_int16 else c[0]
+            cr = np.int32(c[0])
+            cr = cr if cr >= 0 else cr * -1
+            hid = int_hid_prefix + cr if process_int16 else cr
             hydroids.append(hid)
 
         water_edge_df['hydroid'] = hydroids
@@ -181,6 +192,8 @@ def process_points(branch_dir, huc, branch_id, hand_path, catchments_path, catch
         in_error = True
         print(str(huc) + ' --> ' + str(e))
         log_text.append(f"ERROR!!!: HUC {huc} --> {str(e)}")
+        log_text.append("Details:")
+        log_text.append(traceback.format_exc())
 
     return log_text, in_error
 
@@ -209,6 +222,10 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
         return
 
     water_edge_df = gpd.read_parquet(water_edge_filepath)
+
+    # Dec 2026: This was in process_points and I moved here so it was not done over and over again
+    # HOWEVER... it is 5070, what about other regions? For now, we only have CONUS
+    water_edge_df = water_edge_df.to_crs(sv.DEFAULT_FIM_PROJECTION_CRS)
     logging.info(f"{len(water_edge_df)} Water edge calibration points found in {huc}")
 
     ## Create X and Y location columns by extracting from geometry.
@@ -225,9 +242,17 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
         write_geodataframe(water_edge_df, parquet_filepath, index=False)
         logging.debug(f"{parquet_filepath} saved")        
 
+    # Drop a column that will never be uesd to help with memory
+    water_edge_df = water_edge_df.drop(columns=['path'])
+
     procs_list = []
     huc_branches_dir = os.path.join(huc_dir, 'branches')
+
+    # tmp_ctr = 0
     for branch_id in os.listdir(huc_branches_dir):
+
+        # if tmp_ctr > 1:
+        #     continue
 
         branch_dir = os.path.join(huc_branches_dir, branch_id)
         ## Define paths to HAND raster, catchments raster, and synthetic rating curve JSON.
@@ -267,10 +292,12 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
         }
         procs_list.append(args)
 
+#         tmp_ctr += 1
+
     results = []
     # TODO: Nov 2026: This should be ugpraded, mostly for tracing, debugging and logs
-    with Pool(processes=branch_jobs) as pool:
-        for map_output in pool.imap(process_points, procs_list):
+    with get_context("spawn").Pool(processes=branch_jobs) as pool:
+        for map_output in pool.imap(_process_points, procs_list):
             results.append(map_output)
 
     logging.debug("branches processed, now updating the logs")
@@ -298,49 +325,46 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
 
 def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
 
+    log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
+    begin_time = dt.datetime.now()
+    # Create log file for processing records
+    log_file_path = setup_file_logger(log_dir, "src_adjust_spatial_obs")
+    logging.debug("Start src adjust spatial obs")
+    # print(f"Logs will be saved to {log_file_path}")
+    ## Create log file for processing records
+
+    print('This may take a few minutes...')
+
     downstream_theshold = sv.DOWNSTREAM_THRESHOLD
     if ds_thresh_override != downstream_theshold:
-        print(
-            'ALERT!! - Using a downstream distance threshold value ('
+        msg = (
+            'WARNING!! - Using a downstream distance threshold value ('
             + str(float(ds_thresh_override))
             + 'km) different than the default ('
             + str(downstream_theshold)
             + 'km) - interpret results accordingly'
         )
+        print(msg)
+        logging.debug(msg)
         downstream_theshold = float(ds_thresh_override)
 
-    log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    begin_time = dt.datetime.now()
-    # Create log file for processing records
-    log_file_path = setup_file_logger(log_dir, "log_spatial_src_adjust")
-    logging.info("Start src adjust spatial obs")
-    print(f"Logs will be saved to {log_file_path}")    
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')
-    ## Create log file for processing records
-    
-    print('This may take a few minutes...')
     logging.debug(
         'Parameter Values:\n'
-        + 'DOWNSTREAM_THRESHOLD = '
+        + '    DOWNSTREAM_THRESHOLD = '
         + str(downstream_theshold)
         + '\n'
-        + 'ROUGHNESS_MIN_THRESH = '
+        + '   ROUGHNESS_MIN_THRESH = '
         + str(sv.ROUGHNESS_MIN_THRESH)
         + '\n'
-        + 'ROUGHNESS_MAX_THRESH = '
+        + '   ROUGHNESS_MAX_THRESH = '
         + str(sv.ROUGHNESS_MAX_THRESH)
     )
-    logging.debug('#########################################################')
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug("")
 
     ingest_points_layer(huc_dir, branch_jobs, is_debug)
 
     # Record run time
-    logging.debug('########################################################')
+    logging.debug("End src adjust spatial obs")
     end_time = dt.datetime.now()
-    logging.debug('END TIME: ' + str(end_time))
     tot_run_time = end_time - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
 

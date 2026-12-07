@@ -306,9 +306,9 @@ def run_prep(
 ):
     procs_list = []
 
-    print(
-        'Writing progress to log file here: ' + str(join(fim_dir, 'log_composite_n' + output_suffix + '.log'))
-    )
+    # print(
+    #     'Writing progress to log file here: ' + str(join(fim_dir, 'log_composite_n' + output_suffix + '.log'))
+    # )
     print('This may take a few minutes...')
     ## Create a time var to log run time
     begin_time = dt.datetime.now()
