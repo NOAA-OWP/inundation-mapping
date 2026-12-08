@@ -185,7 +185,7 @@ def merge_library_gpkgs(gpkg_path_list, huc_outputs_df):
             'gage_zero_elev_ft': 'float64',
             'is_interval': 'bool',
             'interval_stage': 'float64',
-            'hand_dem_elev_m': 'float64',   # Nov '26 - was hand_dem_elev_ft but that is the incorrect unit
+            'hand_dem_elev_m': 'float64',  # Nov '26 - was hand_dem_elev_ft but that is the incorrect unit
             'hand_stage': 'float64',
         }
         for colname, coltype in dtype_mapping.items():
@@ -626,14 +626,7 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
         # ------
         # Compile and save sites GDFs
 
-        # HUC sorting process (only necessary if we are combining multiple runs and need to select which run to use for each HUC))
-        gdfs_sites = merge_sites_gpkgs(sites_gpkg_path_list, huc_outputs_df) # TODO: Removed for now, update with cleaner logic on when to use this
-
-        # # No HUC overlap # TODO: Add logic on when to use this (or to check for HUC overlap)
-        # gdfs_sites = []
-        # for sites_gpkg_path in sites_gpkg_path_list:
-        #     gdf_sites = gpd.read_file(sites_gpkg_path)
-        #     gdfs_sites.append(gdf_sites)
+        gdfs_sites = merge_sites_gpkgs(sites_gpkg_path_list, huc_outputs_df)
 
         if len(gdfs_sites) > 0:
             logging.info('Begin saving compiled sites data...')
