@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## v4.10.____ - 2026-____ - [PR##1946](https://github.com/NOAA-OWP/inundation-mapping/pull/1970)
+## v4.10.____ - 2026-____ - [PR##1970](https://github.com/NOAA-OWP/inundation-mapping/pull/1970)
 
 Updates the stage-based CatFIM HUC-level processing and mapping scripts to have a more accurate altitude filter and to calculate more statistics around the WSE values. This update also fixes a bug in the interval calculation wherein the code was using the uncorrected WSE to generate the interval values for WSE-corrected sites, which was causing those sites to have extremely over-inundated intervals (even though the non-interval polygons looked fine) (Figure 1).
 
