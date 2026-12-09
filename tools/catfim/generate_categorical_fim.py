@@ -190,7 +190,7 @@ def process_generate_categorical_fim(
         # Note: this will handle a huc list arg of "all". If valid_fim_hucs is empty, it will thrown an exception
         # valid_fim_hucs are hucs that have valid huc folders in the fim output dir.
 
-        # TODO: Aug 1, 2026: Finish this.. its important.
+        # TODO: Aug 1, 2026: Finish refining HUC list functionality.
         # It has not yet been compared to metadata and sites.
 
         # Make output folder
@@ -363,7 +363,6 @@ def process_generate_categorical_fim(
 
         # ================================
         # Download thresholds (if specified)
-        # TODO: Phase out the option to hit the WRDS API because we are now going to be only getting them from the files
 
         if get_new_threshold_data == True:
             section_start_dt = datetime.now(timezone.utc)

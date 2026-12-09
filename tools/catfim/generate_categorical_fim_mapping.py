@@ -667,8 +667,6 @@ def run_sb_mapping(
             # Append any non-record stages to the thresholds list for later interval calculations
             if magnitude != 'record':
                 new_row = {"magnitude_type": magnitude, "magnitude_value": stage_val}
-                logging.info('Adding info to intervals df: ')  # TEMP DEBUG
-                logging.info(new_row)  # TEMP DEBUG
                 non_rec_thresholds_list_site.append(new_row)
 
             # Check if the HAND stage is negative, and if so, log a warning and skip the rest of the magnitudes for this site
@@ -692,19 +690,6 @@ def run_sb_mapping(
         # -----------------------
         # Inundate site using additional stage intervals
 
-        # # Get non-record stages for the site and sort them by stage value # TODO: Clean up after testing
-        # NOTE: This was pulling the stage values from the thresholds df, but that gives
-        # us the incorrect value for sites where the stage has been corrected due to being
-        # WSE. So we need to make sure we're pulling the stage values from the corrected data.
-        # PREVIOUS_VERSION_non_rec_thresholds_df_unsorted_site = huc_thresholds_long_df_site[
-        #     huc_thresholds_long_df_site["magnitude_type"] != 'record'
-        # ]
-        # PREVIOUS_VERSION_non_rec_thresholds_df_site = (
-        #     PREVIOUS_VERSION_non_rec_thresholds_df_unsorted_site.sort_values(
-        #         by='magnitude_value'
-        #     ).reset_index()
-        # )
-
         # Get non-record stages for the site and sort them by stage value
         non_rec_thresholds_df_site_unsorted = pd.DataFrame(
             non_rec_thresholds_list_site, columns=["magnitude_type", "magnitude_value"]
@@ -713,9 +698,6 @@ def run_sb_mapping(
         non_rec_thresholds_df_site = non_rec_thresholds_df_site_unsorted.sort_values(
             by='magnitude_value'
         ).reset_index()
-
-        # logging.info('non_rec_thresholds_df_site')  # TEMP DEBUG
-        # logging.info(non_rec_thresholds_df_site)  # TEMP DEBUG
 
         # Make a list of interval recs to be created
         interval_list = []  # might stay empty
@@ -1449,7 +1431,6 @@ def post_process_huc_mapping(huc, catfim_type, sites_gdf, huc_library_df, output
                     raise ve  # this shuts down processsing for this tif # TODO: apply elsewhere?
 
             # Convert the inundation raster tif into a dissolved inundation multipolygon
-            # TODO: Is there an optimization available here instead of processing each tif / mag at a time?
             extent_poly_diss = reformat_inundation_maps(
                 huc, nws_lid, magnitude, tif_to_process, interval_stage, is_interval
             )
@@ -1507,8 +1488,6 @@ def post_process_huc_mapping(huc, catfim_type, sites_gdf, huc_library_df, output
             huc_library_interval_data_list = []
 
             for index, row in mapped_intervals_df.iterrows():
-                # logging.info(f"nws_lid: {nws_lid}, magnitude: {magnitude}, interval_stage: {interval_stage} ") ## TEMP DEBUG
-
                 nws_lid = row['nws_lid']
                 magnitude = row['magnitude']
                 interval_stage = row['interval_stage']

@@ -263,18 +263,14 @@ def merge_sites_gpkgs(sites_gpkg_list, huc_outputs_df):
         if len(col_types_dict) == 0:
             col_types_dict = gdf.dtypes.to_dict()
         else:
-            # TEMP DEBUG
             logging.info(f'{len(col_types_dict)} vals in col_types_dict:')  # TEMP DEBUG
             logging.info(col_types_dict)
 
             for col in col_types_dict.keys():
-                logging.info(f'Checking col {col}')  # TEMP DEBUG
-
                 if col not in gdf.columns:
                     logging.info(f'Added missing col: {col}')
                     gdf[col] = None
             gdf = gdf.astype(col_types_dict)
-
         logging.info('Finished checking col types!')  # TEMP DEBUG
 
         gdf['nwm_seg'] = gdf['nwm_seg'].astype(str)
