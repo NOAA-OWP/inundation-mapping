@@ -1138,6 +1138,11 @@ def aggregate_wbd_hucs(metadata_list, wbd_huc8_path, retain_attributes=False, hu
     )
     joined_gdf = joined_gdf.drop(columns='index_wbd')
 
+    # TODO: Decide if this is necessary to get the new results looking like the previous results
+    # # For the 'identifiers_nwm_feature_id' and 'identifiers_usgs_site_code' cols, replace NaN with None
+    # joined_gdf['identifiers_nwm_feature_id'] = joined_gdf['identifiers_nwm_feature_id'].where(joined_gdf['identifiers_nwm_feature_id'].notna(), None)
+    # joined_gdf['identifiers_usgs_site_code'] = joined_gdf['identifiers_usgs_site_code'].where(joined_gdf['identifiers_usgs_site_code'].notna(), None)
+
     # Create a dictionary of huc [key] and nws_lid[value]
     dictionary = joined_gdf.groupby('HUC8')['identifiers_nws_lid'].apply(list).to_dict()
 
