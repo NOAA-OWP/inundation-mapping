@@ -123,6 +123,7 @@ def Mosaic_inundation(
         try:
             inundation_maps_list = inundation_maps_df.loc[ag, mosaic_attribute].tolist()
         except AttributeError:
+            print(f"AttributeError (Mosaic_inundation - for ag in TQDM): [{ag}]")
             inundation_maps_list = [inundation_maps_df.loc[ag, mosaic_attribute]]
 
         # Some processes may have already added the ag value (if it is a huc) to

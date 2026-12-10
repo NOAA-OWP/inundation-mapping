@@ -2,9 +2,11 @@
 
 import json
 import os
+import random
 import re
 import shutil
 import sys
+import time
 import traceback
 
 import pandas as pd
@@ -200,6 +202,13 @@ class Test_Case(Benchmark):
         threads : int
             Number of threads assigned to GMS processing.
         '''
+
+        # Some alpha tests use the same HUCs. So. a slight stagger helps with overloading
+        # those files at the same time.
+        # Sleep for a random duration between 0 and 120 seconds (2 minutes)
+        delay = random.uniform(0, 120)
+        print(f"Sleeping for {delay:.2f} seconds... ({self.benchmark_dir})")
+        time.sleep(delay)
 
         try:
             if not overwrite and os.path.isdir(self.dir):

@@ -497,7 +497,8 @@ def __make_windows_generator(
                     pass
                 else:
                     print("invalid mask type. Options are 'huc' or 'filter'")
-            except ValueError:  # shape doesn't overlap raster
+            except ValueError as ve:  # shape doesn't overlap raster
+                print(f"Value Error in __make_windows_generator [{huc}]: {ve}")
                 continue  # skip to next HUC
 
             hucCode = huc['properties'][hucColName]
@@ -655,6 +656,7 @@ def __subset_hydroTable_to_forecast(
             forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float})
             forecast = forecast.set_index('feature_id')
         except UnicodeDecodeError:
+            print(f"UnicodeDecodeError [{forecast}]")
             forecast = read_nwm_forecast_file(forecast)
 
     elif isinstance(forecast, pd.DataFrame):
@@ -679,12 +681,14 @@ def __subset_hydroTable_to_forecast(
                         with open(subset_hucs[0]) as fh:
                             subset_hucs = fh.read().splitlines()
                     except FileNotFoundError:
+                        print(f"FileNotFoundError (if isinstance(subset_hucs, list)) [{subset_hucs[0]}]")
                         pass
             elif isinstance(subset_hucs, str):
                 try:
                     with open(subset_hucs) as fh:
                         subset_hucs = fh.read().splitlines()
                 except FileNotFoundError:
+                    print(f"FileNotFoundError (elif isinstance(subset_hucs, str)) [{subset_hucs}]")
                     subset_hucs = [subset_hucs]
 
             mask = hydroTable.index.get_level_values("HUC").str.startswith(tuple(subset_hucs))

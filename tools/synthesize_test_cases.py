@@ -121,7 +121,6 @@ def create_master_metrics_csv(
             for each_test_case in test_cases_list:
                 try:
                     # Get HUC id
-                    int(each_test_case.split('_')[0])
                     huc = each_test_case.split('_')[0]
 
                     # Update filepaths based on whether the official or dev versions should be included
@@ -163,8 +162,8 @@ def create_master_metrics_csv(
                                     magnitude_dir_list = os.listdir(magnitude_dir)
                                     for f in magnitude_dir_list:
                                         if '.json' in f:
-                                            flow = 'NA'
-                                            nws_lid = "NA"
+                                            flow = ''
+                                            nws_lid = ""
                                             sub_list_to_append = [version, nws_lid, magnitude, huc]
                                             full_json_path = os.path.join(magnitude_dir, f)
                                             if os.path.exists(full_json_path):
@@ -178,7 +177,9 @@ def create_master_metrics_csv(
                                                 sub_list_to_append.append(calibrated)
 
                                                 list_to_write.append(sub_list_to_append)
-                except ValueError:
+                except ValueError as ve:
+                    print(f"ValueError in create_master_metrics_csv (['ble', 'ifc', 'ras2fim']): [{each_test_case}]: {ve}")
+                    print(traceback.print_exc())
                     pass
 
         # Iterate through AHPS benchmark data
@@ -188,7 +189,6 @@ def create_master_metrics_csv(
             for each_test_case in test_cases_list:
                 try:
                     # Get HUC id
-                    int(each_test_case.split('_')[0])
                     huc = each_test_case.split('_')[0]
 
                     # Update filepaths based on whether the official or dev versions should be included
@@ -265,7 +265,9 @@ def create_master_metrics_csv(
                                                 sub_list_to_append.append(extent_config)
                                                 sub_list_to_append.append(calibrated)
                                                 list_to_write.append(sub_list_to_append)
-                except ValueError:
+                except ValueError as ve:
+                    print(f"ValueError (AHPS_BENCHMARK_CATEGORIES): [{each_test_case}]: {ve}")
+                    print(traceback.print_exc())
                     pass
 
     # If previous metrics are provided: read in previously compiled metrics and join to calcaulated metrics
