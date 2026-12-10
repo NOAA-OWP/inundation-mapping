@@ -179,7 +179,10 @@ def _apply_bathymetry_delta(src_df, area_delta, perimeter_delta):
             'HydraulicRadius (m)',
         ],
     ] = 0
-    src_df['Discharge (m3s-1)_bathymetryAdjusted'] = src_df['Discharge (m3s-1)']
+    adjusted_discharge_col = 'Discharge (m3s-1)_bathymetryAdjusted'
+    src_df[adjusted_discharge_col] = src_df['Discharge (m3s-1)']
+    source = src_df.pop('Bathymetry_source')
+    src_df.insert(src_df.columns.get_loc(adjusted_discharge_col) + 1, 'Bathymetry_source', source)
 
 
 # -------------------------------------------------------
