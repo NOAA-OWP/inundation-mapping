@@ -1,7 +1,6 @@
 import os
 import sys
 import traceback
-
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -11,8 +10,8 @@ import whitebox
 
 from src.utils.shared_variables import WHITEBOX_TO_TAUDEM_GRID_MAPPING
 
-def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
 
+def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
     """
     Using a conditioned DEM, create either a flow dir file (-fd8), a slope file (-sd) or both
     This is a far faster replacement for TauDEM d8flowdir.
@@ -38,18 +37,9 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         tmp_dem_flat_fixed = Path(os.path.join(tmp_folder, f"dem_d8_flat_fixed_{tmp_file_name}"))
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
-        wbt.fill_depressions(
-            dem=dem_path,
-            output=tmp_dem_flat_fixed,
-            fix_flats=True,
-            flat_increment=0.0001,
-        )
+        wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True, flat_increment=0.0001)
 
-        wbt.d8_pointer(
-            dem=tmp_dem_flat_fixed,
-            output=tmp_pntr_path,
-            esri_pntr=False,
-        )
+        wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False)
 
         with rasterio.open(tmp_pntr_path) as p_src:
             pntr_arr = p_src.read(1)
@@ -75,15 +65,11 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
             #     blockxsize=256,
             #     blockysize=256,
             #     BIGTIFF="IF_SAFER",
-            pntr_profile.update(
-                dtype=rasterio.int16,
-                nodata=-32768,
-                compress="lzw",
-            )
+            pntr_profile.update(dtype=rasterio.int16, nodata=-32768, compress="lzw")
 
             with rasterio.open(out_flow_dir_path, "w", **pntr_profile) as dst:
                 dst.write(taudem_arr, 1)
-        
+
         # ====================
         # sd8 (slope) file
         if out_d8_slope_path != "":
@@ -113,16 +99,31 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         print(traceback.format_exc(), flush=True)
         sys.exit(1)
 
+
 if __name__ == '__main__':
 
-    parser = ArgumentParser(description="Process d8flowdir including flow direction and slope."
-                            " You can use -fd8 (flow dir), -sd8 (slope) or both.")
+    parser = ArgumentParser(
+        description="Process d8flowdir including flow direction and slope."
+        " You can use -fd8 (flow dir), -sd8 (slope) or both."
+    )
 
     parser.add_argument("-dem", "--dem-path", type=str, required=True, help="REQUIRED: Input filled DEM path")
-    parser.add_argument("-fd8", "--out-flow-dir-path", type=str, required=False, default="",
-                         help="OPTIONAL: Output flow direction path. BUT... you need either -fd, -sd8 or both")
-    parser.add_argument("-sd8", "--out-d8-slope-path", type=str, required=False,  default="",
-                        help="OPTIONAL: Output slope path")
+    parser.add_argument(
+        "-fd8",
+        "--out-flow-dir-path",
+        type=str,
+        required=False,
+        default="",
+        help="OPTIONAL: Output flow direction path. BUT... you need either -fd, -sd8 or both",
+    )
+    parser.add_argument(
+        "-sd8",
+        "--out-d8-slope-path",
+        type=str,
+        required=False,
+        default="",
+        help="OPTIONAL: Output slope path",
+    )
 
     args = vars(parser.parse_args())
 

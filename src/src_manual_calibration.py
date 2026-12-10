@@ -148,7 +148,9 @@ def manual_calibration(huc_dir: str, calibration_file: str):
 
                         # make a backup of the discharge_cms column
                         df_htable['pre_manual_calb_discharge_cms'] = df_htable['discharge_cms']
-                        df_htable = df_htable.merge(manual_calib_df, how='left', on='feature_id').drop(columns=['HUC8'])
+                        df_htable = df_htable.merge(manual_calib_df, how='left', on='feature_id').drop(
+                            columns=['HUC8']
+                        )
 
                         # Calculate new discharge_cms with manual calibration coefficient
                         df_htable['discharge_cms'] = np.where(

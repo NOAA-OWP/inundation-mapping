@@ -6,9 +6,8 @@
 import datetime as dt
 import logging
 import os
-import traceback
 import sys
-
+import traceback
 from argparse import ArgumentParser
 from os.path import join
 
@@ -272,6 +271,7 @@ def apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval):  # bankfull_
         logging.error(traceback.format_exc())
         raise
 
+
 # -------------------------------------------------------
 def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
     """
@@ -289,8 +289,7 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
     """
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, "thalweg_notches_adjustment")
-    # print(f'Writing progress to log file here: {log_file_path}')
+    setup_file_logger(log_dir, "thalweg_notches_adjustment")
     
     try:
         stage_interval = 0.3048  # float(os.getenv('stage_interval_meters'))
@@ -304,7 +303,6 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
         logging.error(f"An exception occurred while processing thalweg notch adjustments for {huc_dir}.")
         logging.error(f"Details: {traceback.format_exc()}")
         sys.exit(1)
-        
 
 
 if __name__ == '__main__':

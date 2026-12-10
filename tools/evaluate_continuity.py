@@ -73,8 +73,7 @@ def evaluate_continuity(
     #     expected_dischages_dict, orient='index', columns=['expected_discharges']
     # )
     expected_discharges_df = pd.DataFrame(
-        {'expected_discharges': list(expected_dischages_dict.values())},
-        index=expected_dischages_dict.keys()
+        {'expected_discharges': list(expected_dischages_dict.values())}, index=expected_dischages_dict.keys()
     )
     stream_network = stream_network.merge(
         expected_discharges_df, left_on='HydroID', right_index=True, how='left'

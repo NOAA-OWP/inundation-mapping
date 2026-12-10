@@ -16,6 +16,7 @@ from shapely.geometry import mapping
 wbt = whitebox.WhiteboxTools()
 wbt.verbose = False
 
+
 def adjust_floodplains(
     input_file: str,
     dem_file: str,

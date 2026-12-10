@@ -1,4 +1,5 @@
 import argparse
+
 # import glob
 import os
 import re
@@ -9,6 +10,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
+
 # import xarray as xr
 from rasterio import features
 from rasterio.warp import Resampling, reproject
@@ -16,8 +18,9 @@ from rasterstats import zonal_stats
 
 from utils.io import write_geodataframe
 
+
 # Debugging
-pd.set_option("display.max_rows", None) 
+pd.set_option("display.max_rows", None)
 pd.set_option("display.max_columns", None)
 pd.set_option("display.width", 200)
 
@@ -41,7 +44,7 @@ def process_non_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, non_lidar
         stats="max",
         nodata=hand_grid_profile["nodata"],
         all_touched=True,
-        engine="fiona"
+        engine="fiona",
     )
 
     # print("--------------")
@@ -156,8 +159,6 @@ def process_bridges_in_huc(
 
     # print("All done")
     # sys.exit(1)
-    
-
 
     # first process the osm bridges without reliable lidar data using previous method
     non_lidar_osm_gdf, hand_grid_array = process_non_lidar_osm(
@@ -203,9 +204,7 @@ def process_bridges_in_huc(
     # osm_gdf = gpd.sjoin(osm_gdf, catchments_df[['HydroID', 'feature_id', 'order_', 'geometry']], how='inner')
 
     catchments_df = gpd.read_parquet(
-        catchments,
-        columns=["HydroID", "feature_id", "order_", "geometry"],
-        bbox=tuple(osm_gdf.total_bounds),
+        catchments, columns=["HydroID", "feature_id", "order_", "geometry"], bbox=tuple(osm_gdf.total_bounds)
     )
     osm_gdf = gpd.sjoin(osm_gdf, catchments_df, how="inner")
 
@@ -230,6 +229,7 @@ def process_bridges_in_huc(
     del osm_gdf
 
     return
+
 
 def flow_lookup(stages, hydroid, hydroTable):
 

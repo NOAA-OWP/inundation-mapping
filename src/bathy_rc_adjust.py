@@ -109,7 +109,8 @@ def bathy_rc_lookup(
         output_bathy = output_bathy[output_bathy['Stage'] > 0]
         ## filter SRC rows identified as Thalweg burned
         output_bathy['Top Width Diff (m)'] = output_bathy['Top Width Diff (m)'].mask(
-            output_bathy['Stage'] <= output_bathy['Thalweg_burn_elev'])
+            output_bathy['Stage'] <= output_bathy['Thalweg_burn_elev']
+        )
         ## ignore hydroid/featureid that did not have a valid Bankfull lookup (areas outside CONUS - i.e. Canada)
         output_bathy = output_bathy[output_bathy['BANKFULL_XSEC_AREA (m2)'].notnull()]
         ## ignore SRC entries with 0 surface area --> handles input SRC artifacts/errors in Great Lakes region
@@ -201,9 +202,9 @@ def bathy_rc_lookup(
         stream_order_bathy_ratio['mean_xs_area_ratio'] = stream_order_bathy_ratio['mean_xs_area_ratio'].mask(
             stream_order_bathy_ratio['mean_xs_area_ratio'].isnull(), 1
         )
-        stream_order_bathy_ratio['median_stage_bankfull'] = stream_order_bathy_ratio['median_stage_bankfull'].mask(
-            stream_order_bathy_ratio['median_stage_bankfull'].isnull(), 0
-        )
+        stream_order_bathy_ratio['median_stage_bankfull'] = stream_order_bathy_ratio[
+            'median_stage_bankfull'
+        ].mask(stream_order_bathy_ratio['median_stage_bankfull'].isnull(), 0)
 
         ## Combine SRC df and df of XS Area for each hydroid and matching stage and order from bins above
         output_bathy = output_bathy.merge(stream_order_bathy_ratio, how='left', on='order_')
@@ -217,8 +218,7 @@ def bathy_rc_lookup(
 
         ## If median_stage_bankfull is null then set lookup_stage_diff to 999 at stage 0 (handles errors for channels outside CONUS)
         modified_src_base['lookup_stage_diff'] = modified_src_base['lookup_stage_diff'].mask(
-            (modified_src_base['Stage'] == 0) & (modified_src_base['median_stage_bankfull'].isnull()),
-            999
+            (modified_src_base['Stage'] == 0) & (modified_src_base['median_stage_bankfull'].isnull()), 999
         )
 
         ## Groupby HydroID again and find min of lookup_stage_diff
@@ -277,9 +277,13 @@ def bathy_rc_lookup(
         modified_src_base['HydraulicRadius (m)_bathy_adj'] = (
             modified_src_base['WetArea (m2)_bathy_adj'] / modified_src_base['WettedPerimeter (m)']
         )
-        modified_src_base['HydraulicRadius (m)_bathy_adj'] = modified_src_base['HydraulicRadius (m)_bathy_adj'].fillna(0)
+        modified_src_base['HydraulicRadius (m)_bathy_adj'] = modified_src_base[
+            'HydraulicRadius (m)_bathy_adj'
+        ].fillna(0)
         ## mask out negative top width differences (avoid thalweg burn notch)
-        modified_src_base['HydraulicRadius (m)_bathy_adj'] = modified_src_base['HydraulicRadius (m)_bathy_adj'].mask(
+        modified_src_base['HydraulicRadius (m)_bathy_adj'] = modified_src_base[
+            'HydraulicRadius (m)_bathy_adj'
+        ].mask(
             (modified_src_base['HydraulicRadius (m)_bathy_adj'] > thal_hyd_radius_flag)
             & (modified_src_base['Stage'] < thal_stg_limit),
             0,
@@ -293,7 +297,9 @@ def bathy_rc_lookup(
             / modified_src_base['ManningN']
         )
         ## mask discharge values for stage = 0 rows in SRC (replace with 0) --> do we need SRC to start at 0??
-        modified_src_base['Discharge (m3s-1)'] = modified_src_base['Discharge (m3s-1)'].mask(modified_src_base['Stage'] == 0, 0)
+        modified_src_base['Discharge (m3s-1)'] = modified_src_base['Discharge (m3s-1)'].mask(
+            modified_src_base['Stage'] == 0, 0
+        )
         modified_src_base['Discharge (m3s-1)'] = modified_src_base['Discharge (m3s-1)'].mask(
             modified_src_base['Stage'] == modified_src_base['Thalweg_burn_elev'], 0
         )

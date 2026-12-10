@@ -2183,6 +2183,7 @@ def calculate_metrics_from_agreement_raster(agreement_raster):
 def csi(TP, FP, FN, TN=None):
     '''Critical Success Index'''
 
+
 #     return TP / (FP + FN + TP)
 
 # Nov 2026: Appears to not be used

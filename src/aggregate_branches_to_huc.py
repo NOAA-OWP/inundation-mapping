@@ -4,9 +4,9 @@ import argparse
 import datetime as dt
 import logging
 import os
+import sys
 import traceback
 import warnings
-import sys
 
 # from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
@@ -22,10 +22,12 @@ from src.utils.shared_functions import setup_file_logger
 from utils.io import write_geodataframe
 from utils.shared_functions import get_huc_vars
 
+
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
 
 load_dotenv('/foss_fim/src/bash_variables.env')
+
 
 class HucDirectory(object):
 
@@ -212,7 +214,7 @@ class HucDirectory(object):
         # One of the final files created is the hydrotable.
         # If it does not exist, skip this branch for agg.
         is_valid = False
-        htable_path = os.path.join(branch_path, f"hydroTable_{branch}.csv" )
+        htable_path = os.path.join(branch_path, f"hydroTable_{branch}.csv")
         if os.path.isfile(htable_path):
             is_valid = True
         return is_valid
@@ -287,13 +289,15 @@ class HucDirectory(object):
         for col, dtype in self.bridge_dtypes.items():
             bridge_pnts[col] = bridge_pnts[col].astype(dtype)
         if bridge_pnts.empty:
-            logging.warning(f"Possible Error: Branch {branch_id} : bridge points file exists"
-                            " for this branch but it is empty")
+            logging.warning(
+                f"Possible Error: Branch {branch_id} : bridge points file exists"
+                " for this branch but it is empty"
+            )
 
         # hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
         # hydrotable = pd.read_csv(hydrotable_filename, dtype=self.hydrotable_dtypes)
         # Get the flows for each stage
-        
+
         # TODO: Dec 2026: See notes in aggregate_branches_by_huc -> aggregate_building_fimpact about flow_lookup
 
         bridge_pnts = flows_from_hydrotable(bridge_pnts, hydrotable)
@@ -308,8 +312,9 @@ class HucDirectory(object):
 
         fimpact_df = pd.read_csv(fimpact_filename)
         if fimpact_df.empty:
-            logging.warning(f"Possible Error: Branch {branch_id} : roads file exists"
-                            " for this branch but it is empty")
+            logging.warning(
+                f"Possible Error: Branch {branch_id} : roads file exists" " for this branch but it is empty"
+            )
             return
 
         # make sure to remove any road with threshold hand greater than 25m (the max available in HydroTable)
@@ -341,8 +346,10 @@ class HucDirectory(object):
 
         fimpact_df = pd.read_csv(fimpact_filename)
         if fimpact_df.empty:
-            logging.warning(f"Possible Error: Branch {branch_id} : buildings file exists"
-                            " for this branch but it is empty")
+            logging.warning(
+                f"Possible Error: Branch {branch_id} : buildings file exists"
+                " for this branch but it is empty"
+            )
             return
 
         logging.debug(f"buildings for {branch_id} - after read")
@@ -360,12 +367,12 @@ class HucDirectory(object):
             Right now, for every single row in fimpact_df, your code is scanning the entire hydrotable DataFrame (hydroTable.HydroID == hydroid), copying a slice, sorting it, and then running np.interp on a single scalar value.
             You can make this 10x to 100x faster by pre-sorting once and grouping by HydroID so each lookup table is only sliced once and np.interp processes all stages for a given HydroID in a single vectorized call.
             '''
-            
+
             # fimpact_df['threshold_discharge'] = fimpact_df.apply(
             #     lambda row: flow_lookup(row.threshold_hand, row.HydroID, hydrotable), axis=1
             # )
 
-            # TODO: Dec 2026: bolt this back into heal_bridges_osm.py.flow_lookup. 
+            # TODO: Dec 2026: bolt this back into heal_bridges_osm.py.flow_lookup.
             # for now, just put the updated version here.
 
             # also adjust for roads and bridges likely too.
@@ -388,7 +395,7 @@ class HucDirectory(object):
                     flows = np.interp(group["threshold_hand"].to_numpy(), xp, fp)
                 else:
                     flows = np.full(len(group), np.nan)
-                    
+
                 results.append(pd.Series(flows, index=group.index))
 
             # 4. Assign back cleanly aligned to the original index
@@ -480,7 +487,7 @@ class HucDirectory(object):
         if ras_elev_flag:
             for branch_id, branch_path in self.iter_branches():
                 self.aggregate_ras_elev_table(branch_path, branch_id)
-        
+
             ras_elev_table_file = join(self.huc_dir_path, 'ras_elev_table.csv')
             if os.path.isfile(ras_elev_table_file):
                 os.remove(ras_elev_table_file)
@@ -511,7 +518,7 @@ class HucDirectory(object):
                 # Why still a switch for hydro_table_flag? we might want to test just one thing such
                 # as bridge and not re-agg the ht.
                 if hydro_table_flag:
-                    # self.aggregate_hydrotables(branch_path, branch_id)       
+                    # self.aggregate_hydrotables(branch_path, branch_id)
                     logging.debug("start hydrotable agg")
                     self.aggregate_hydrotables(branch_id, branch_hydrotable_df)
                 if bridge_flag:
@@ -525,9 +532,9 @@ class HucDirectory(object):
                 if building_flag:
                     # self.aggregate_building_fimpacts(branch_path, branch_id)
                     logging.debug("start building agg")
-                    self.aggregate_building_fimpacts(branch_path, branch_id, branch_hydrotable_df)     
+                    self.aggregate_building_fimpacts(branch_path, branch_id, branch_hydrotable_df)
 
-                logging.debug(f"--- End Processing branch: {branch_id}")           
+                logging.debug(f"--- End Processing branch: {branch_id}")
 
         if hydro_table_flag:
             hydrotable_file = join(self.huc_dir_path, 'hydrotable.csv')
@@ -570,15 +577,15 @@ class HucDirectory(object):
                 logging.debug(f"Saved: {hydrotable_file}")
 
                 # TODO: Oct 2026: Why are we reseting the index? We really do not need it
-                #    Do we even need a temp_df? or just reset the col types earlier?             
+                #    Do we even need a temp_df? or just reset the col types earlier?
                 temp_df = agg_hydrotable.reset_index()
 
                 temp_df = temp_df[htable_req_cols].astype(col_types)
-                
+
                 # TODO: Oct 2026: We will be getting out of the feather biz, switching to parquet
                 temp_df.to_feather(hydrotable_file.replace('.csv', '.feather'))
                 logging.debug(f"Saved: {hydrotable_file.replace('.csv', '.feather')}")
-                
+
                 # Note: with using the hydroid and feature_id as indexes which has huge performance
                 # gains, especially for HydroVIS, it will change a bit of how we work and view that data.
                 # We will end using a lot more df.query commands instead of loc and iloc.
@@ -605,7 +612,7 @@ class HucDirectory(object):
                 os.remove(bridge_pnts_file)
 
             if len(self.bridge_pnts_dfs) > 0:
-            
+
                 # Just making things shorter so they are easier to read
                 bridge_pnts = pd.concat(self.bridge_pnts_dfs, ignore_index=True)
 
@@ -657,11 +664,9 @@ class HucDirectory(object):
                 os.remove(buildings_fimpact_file)
 
             if len(self.building_fimpact_dfs) > 0:
-            # if not self.building_fimpact_dfs.empty:
+                # if not self.building_fimpact_dfs.empty:
                 agg_buildings_fimpact = pd.concat(self.building_fimpact_dfs, ignore_index=True)
-                agg_buildings_fimpact = agg_buildings_fimpact.astype(
-                    self.building_dtypes, errors='raise'
-                )
+                agg_buildings_fimpact = agg_buildings_fimpact.astype(self.building_dtypes, errors='raise')
 
                 agg_buildings_fimpact.to_csv(buildings_fimpact_file, index=False)
                 logging.debug(f"Saved: {buildings_fimpact_file}")
@@ -682,7 +687,7 @@ def aggregate_by_huc(
     assert os.path.isdir(huc_dir), f'{huc_dir} is not a valid directory'
 
     ## -------- Set up logging -------------
-    file_name = f"agg_by_huc_"
+    file_name = "agg_by_huc_"
     if usgs_elev_flag:
         file_name += "_elev"
     if hydro_table_flag:
@@ -698,7 +703,7 @@ def aggregate_by_huc(
     if building_flag:
         file_name += "_building"
 
-    local_vals = (locals())
+    local_vals = locals()
 
     log_dir = os.path.join(huc_dir, "logs", "agg_by_huc")
     if not os.path.isdir(log_dir):
@@ -736,8 +741,10 @@ def aggregate_by_huc(
     finally:
         overall_end_dt = datetime.now(dt.timezone.utc)
         duration = overall_end_dt - overall_start_dt
-        logging.info(f"Agg branches to huc ended: {overall_end_dt.strftime('%m/%d/%Y %H:%M:%S')}"
-                     f"  - Duration: {str(duration).split('.')[0]}")
+        logging.info(
+            f"Agg branches to huc ended: {overall_end_dt.strftime('%m/%d/%Y %H:%M:%S')}"
+            f"  - Duration: {str(duration).split('.')[0]}"
+        )
 
 
 if __name__ == '__main__':

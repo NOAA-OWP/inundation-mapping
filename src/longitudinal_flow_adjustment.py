@@ -2,12 +2,11 @@
 # Please Note that this script is being only applied on ALL GMS branches, NOT on branch 0.
 
 import datetime as dt
+import logging
 import os
 import re
-import logging
-import traceback
 import sys
-
+import traceback
 from argparse import ArgumentParser
 
 # from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -19,7 +18,9 @@ import pandas as pd
 
 from src.utils.shared_functions import setup_file_logger
 
+
 stage_interval = float(os.getenv('stage_interval_meters'))
+
 
 # -------------------------------------------------------
 def extract_longitudinal_variables(src_df, hydroid, stage):
@@ -312,12 +313,12 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
         # Read src tables
         src_df = pd.read_csv(src_all_branches_path[isrc], low_memory=False)
 
-        # TODO: Nov 2026: Research: Why are we merging a two column df to the original? 
+        # TODO: Nov 2026: Research: Why are we merging a two column df to the original?
         # For now.. we will keep the incoming lakeid column and drop the other.
 
         # When you re-run calibration, both src_df AND lakeID_df have a LakeID, so you
         # get get LakeID_x and LakeID_y. Then you have problems with the LakeID missing.
-        # 
+        #
         #  BUT: When you run it first time, src_df did not have
         # a LakeID column, so we were good.
         # It only happens when you re-run calibration.
@@ -432,14 +433,12 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
                 # Stops the new Pandas4Warning: Constructing DataFrame from a list of sequences
                 # with mismatched lengths is deprecated
                 voi2smooth_df = pd.DataFrame(
-                    [pd.Series(v) for v in voi2smooth_df.values()],
-                    index=voi2smooth_df.keys()
+                    [pd.Series(v) for v in voi2smooth_df.values()], index=voi2smooth_df.keys()
                 )
                 voi2smooth_df.columns = target_cols
-              
+
                 discharge_df = pd.DataFrame(
-                    [pd.Series(v) for v in discharge_df.values()],
-                    index=discharge_df.keys()
+                    [pd.Series(v) for v in discharge_df.values()], index=discharge_df.keys()
                 )
                 discharge_df.columns = target_cols
 
@@ -462,7 +461,9 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
                     filtered_voi_mhws.append(voi2smooth_df)
                     # TODO: Jul 2026: Should this have the word "warning" so it is picked up by the
                     # warning logs.
-                    logging.debug(f'No longitudinal filtering applied for branch {branch}, headwater {hydroid_chain}')
+                    logging.debug(
+                        f'No longitudinal filtering applied for branch {branch}, headwater {hydroid_chain}'
+                    )
 
             voi2smooth_mhws_df = pd.concat(voi2smooth_mhws)
             filtered_voi_mhws_df = pd.concat(filtered_voi_mhws)
@@ -618,7 +619,8 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
                 src_df.loc[cond_thalweg_rows, 'Longitudinal_adjustment_applied'] = True
             else:
                 logging.warning(
-                    f'Warning: thalweg_noches_adjustment routine has not been completed for HUC {huc} Branch: {branch}')
+                    f'Warning: thalweg_noches_adjustment routine has not been completed for HUC {huc} Branch: {branch}'
+                )
 
             # Drop intermediate columns
             src_df = src_df.drop(columns=['SurfaceArea-1', 'volume_stage', 'a_coef', 'b_coef'])
@@ -654,6 +656,7 @@ def apply_longitudinal_dischage_adjustment(huc_dir, huc):  # bankfull_flows_file
         # raise  # re-raise so it stops the processing
         sys.exit(1)
 
+
 # -------------------------------------------------------
 def process_longitudinal_flow_adjustment(huc_dir):
     """
@@ -668,8 +671,7 @@ def process_longitudinal_flow_adjustment(huc_dir):
     """
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, "longitudinal_filter")
-    # print(f'Writing progress to log file here: {log_file_path}')
+    setup_file_logger(log_dir, "longitudinal_filter")
     begin_time = dt.datetime.now(dt.timezone.utc)
 
     logging.debug('START TIME: ' + str(begin_time))
@@ -682,7 +684,7 @@ def process_longitudinal_flow_adjustment(huc_dir):
     huc = os.path.basename(os.path.normpath(huc_dir))
     apply_longitudinal_dischage_adjustment(huc_dir, huc)
 
-    logging.debug(f"End of processing identify_src_bankful")
+    logging.debug("End of processing identify_src_bankful")
     end_time = dt.datetime.now(dt.timezone.utc)
     logging.debug('END TIME: ' + str(end_time))
     tot_run_time = end_time - begin_time

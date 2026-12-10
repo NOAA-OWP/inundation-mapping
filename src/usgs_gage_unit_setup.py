@@ -89,7 +89,6 @@ class Gage2Branch(object):
         # Create gages attribute
         self.gages['location_id'] = self.gages['location_id'].fillna(self.gages['nws_lid'])
 
-
     def sort_into_branch(self, nwm_subset_streams_levelPaths):
         nwm_reaches = gpd.read_parquet(nwm_subset_streams_levelPaths)
         nwm_reaches = nwm_reaches.rename(columns={'ID': 'feature_id'})

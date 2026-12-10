@@ -7,7 +7,6 @@ import re
 import sys
 import traceback
 from argparse import ArgumentParser
-
 from os.path import join
 
 import geopandas as gpd
@@ -15,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from src.utils.shared_functions import setup_file_logger
+
 
 # -------------------------------------------------------
 # Function to use RFC Bathymetry where available over eHydro Data
@@ -100,8 +100,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # print(src_df[['HydroID', 'SLOPE', 'missing_xs_area_m2', 'missing_xs_area_m2']].head(5))
 
         if 'Bathymetry_source' in src_df.columns:
-            src_df = src_df.drop(columns='Bathymetry_source', 'missing_xs_area_m2', 'missing_xs_area_m2')
-        
+            src_df = src_df.drop(columns=['Bathymetry_source', 'missing_xs_area_m2', 'missing_xs_area_m2'])
         
 
         # TODO: Dec 2, 2026:  Should we just jump out if none of the feature_id's in the crosswalk are in the
@@ -111,7 +110,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
         # Merge in missing bathy data and fill Nans
 
-        # we are getting missing_xs_area_m2_x (and y), missing_wet_perimeter_m_x , 
+        # we are getting missing_xs_area_m2_x (and y), missing_wet_perimeter_m_x ,
 
         try:
             src_df = src_df.merge(
@@ -550,9 +549,7 @@ def process_bathy_adjustment(
     """
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, f"bathymetric_adjustment_{output_suffix}")
-
-    # print(f'Writing progress to log file here: {log_file_path}')
+    setup_file_logger(log_dir, f"bathymetric_adjustment_{output_suffix}")
     logging.debug("Start bathmetric adjustments")
     logging.debug("")
     begin_time = dt.datetime.now(dt.timezone.utc)    

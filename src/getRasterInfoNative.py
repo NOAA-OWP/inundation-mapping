@@ -8,6 +8,7 @@ import argparse
 import rasterio as rio
 from osgeo import osr
 
+
 # Force the entire suite to throw standard catchable Python errors
 osr.UseExceptions()
 

@@ -5,9 +5,8 @@ import logging
 
 # import multiprocessing
 import os
-import traceback
 import sys
-
+import traceback
 from multiprocessing import Pool
 from os.path import isdir, isfile, join
 
@@ -18,6 +17,7 @@ import seaborn as sns
 from tqdm import tqdm
 
 from src.utils.shared_functions import setup_file_logger
+
 
 sns.set_theme(style="whitegrid")
 
@@ -40,22 +40,25 @@ sns.set_theme(style="whitegrid")
         Optional (True or False): use this flag to crate src plots for all hydroids (long run time)
 """
 
+
 # Unpacks the dictionary in each list items. Only needed as we are usign imap and dictionaries
 def _run_variable_mannings_calc(args):
     return variable_mannings_calc(**args)
 
+
 # TODO: Nov 2026: We will build up a list of log messages in this child MP worker.
 # We will do this until we upgrade the pool where we can have each worker write to the log(s)
 # instead of collecting it as a return from each worker
-def variable_mannings_calc(in_src_bankfull_filename,
-                           df_mann,
-                           huc,
-                           branch_id,
-                           htable_filename,
-                           output_suffix,
-                           src_plot_option,
-                           huc_plot_output_dir):
-
+def variable_mannings_calc(
+    in_src_bankfull_filename,
+    df_mann,
+    huc,
+    branch_id,
+    htable_filename,
+    output_suffix,
+    src_plot_option,
+    huc_plot_output_dir,
+):
     '''
     Return:
         log_text: a list of strings for the log files.
@@ -80,12 +83,13 @@ def variable_mannings_calc(in_src_bankfull_filename,
                 + str(huc)
                 + '  branch id: '
                 + str(branch_id)
-                + ' ' + in_src_bankfull_filename
+                + ' '
+                + in_src_bankfull_filename
                 + ' does not contain the specified bankfull column: '
                 + 'Stage_bankfull'
             )
             return log_text, False
-        
+
         df_src_orig = df_src_orig.drop(
             [
                 'channel_n',
@@ -145,9 +149,7 @@ def variable_mannings_calc(in_src_bankfull_filename,
 
         ## Use the default discharge column when vmann is not being applied
         df_src['Discharge (m3s-1)_subdiv'] = np.where(
-            df_src['subdiv_applied'] == False,
-            df_src['Discharge (m3s-1)'],
-            df_src['Discharge (m3s-1)_subdiv'],
+            df_src['subdiv_applied'] == False, df_src['Discharge (m3s-1)'], df_src['Discharge (m3s-1)_subdiv']
         )  # reset the discharge value back to the original if vmann=false
 
         ## Output new SRC with bankfull column
@@ -209,13 +211,7 @@ def variable_mannings_calc(in_src_bankfull_filename,
         log_text.append(f'Completed: {huc} - branch id: {str(branch_id)}')
 
     except Exception:
-        err_msg = (
-            'ERROR --> '
-            + str(huc)
-            + '  branch id: '
-            + str(branch_id)
-            + " subdivision failed"
-        )
+        err_msg = 'ERROR --> ' + str(huc) + '  branch id: ' + str(branch_id) + " subdivision failed"
         log_text.append(err_msg)
         log_text.append(traceback.format_exc())
         has_error = True
@@ -373,8 +369,8 @@ def multi_process(procs_list, branch_jobs):
     # TODO: Nov 2026: This should be cleaned up or use the shared function version
     results = []
     with Pool(processes=branch_jobs) as pool:
-       for map_output in pool.imap(_run_variable_mannings_calc, procs_list):
-           results.append(map_output)
+        for map_output in pool.imap(_run_variable_mannings_calc, procs_list):
+            results.append(map_output)
 
     # logging.debug("branches processed, now updating the logs")
     in_error = False
@@ -397,15 +393,13 @@ def multi_process(procs_list, branch_jobs):
 
 def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option):
     ## Create a time var to log run time
-    begin_time = dt.datetime.now()
+    # begin_time = dt.datetime.now()
 
     ## initiate log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, f"subdiv_chan_obank_src")
+    setup_file_logger(log_dir, "subdiv_chan_obank_src")
     logging.debug("Start subdiv_chan_obank_src")
-    # print(f"Logs will be saved to {log_file_path}")    
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')    
+    logging.debug('#########################################################')
 
     ## Check that the input fim_dir exists
     # assert os.path.isdir(fim_dir), 'ERROR: could not find the input fim_dir location: ' + str(fim_dir)
@@ -426,13 +420,14 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
             or 'feature_id' not in df_mann.columns
         ):
             logging.warning(
-                'Missing required data column ("feature_id","channel_n", and/or "overbank_n")!!! --> ' + df_mann
+                'Missing required data column ("feature_id","channel_n", and/or "overbank_n")!!! --> '
+                + df_mann
             )
         else:
             logging.debug('Running the variable_mannings_calc function...')
             huc = os.path.basename(os.path.normpath(huc_dir))
             huc_branches_dir = os.path.join(huc_dir, 'branches')
-            procs_list = []            
+            procs_list = []
             for branch_id in os.listdir(huc_branches_dir):
                 branch_dir = os.path.join(huc_branches_dir, branch_id)
                 in_src_bankfull_filename = join(branch_dir, 'src_full_crosswalked_' + branch_id + '.csv')
@@ -441,14 +436,14 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
 
                 if isfile(in_src_bankfull_filename) and isfile(htable_filename):
                     args = {
-                        "in_src_bankfull_filename" : in_src_bankfull_filename,
+                        "in_src_bankfull_filename": in_src_bankfull_filename,
                         "df_mann": df_mann,
                         "huc": huc,
                         'branch_id': branch_id,
                         "htable_filename": htable_filename,
                         "output_suffix": output_suffix,
                         "src_plot_option": src_plot_option,
-                        "huc_plot_output_dir": huc_plot_output_dir
+                        "huc_plot_output_dir": huc_plot_output_dir,
                     }
                     procs_list.append(args)
                 else:
@@ -469,13 +464,14 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
             if in_error:
                 print("Aborting....")
                 sys.exit(1)
-            logging.debug("End of processing subdiv_chan_obank_src")                
+            logging.debug("End of processing subdiv_chan_obank_src")
 
-    except Exception as ex:
+    except Exception:
         logging.critical(f"Critical Error while processing subdiv_chan_obank_src for {huc_dir}")
         logging.critical(traceback.format_exc())
         logging.info("")
         sys.exit(1)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(

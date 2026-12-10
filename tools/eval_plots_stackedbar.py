@@ -57,7 +57,9 @@ def eval_plot_stack_data_prep(metric_csv, versions=[]):
     metrics["TP_norm"] = metrics["true_positives_count"] / metrics["TP_FN_sum"]
     metrics["FN_norm"] = metrics["false_negatives_count"] / metrics["TP_FN_sum"]
     metrics["FP_norm"] = metrics["false_positives_count"] / metrics["TP_FN_sum"]
-    metrics["FP_norm"] = metrics["FP_norm"].replace([np.inf, -np.inf], np.nan)  # some bad sites will divide by 0
+    metrics["FP_norm"] = metrics["FP_norm"].replace(
+        [np.inf, -np.inf], np.nan
+    )  # some bad sites will divide by 0
 
     return metrics
 

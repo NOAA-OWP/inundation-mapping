@@ -55,7 +55,6 @@ def use_pandas_3_behavior():
 # This one is a standard Python logger, NOT MEANT for multi-proc
 # def setup_file_logger(log_file_path):
 def setup_file_logger(log_file_dir, log_file_name_prefix, logger_name=""):
-
     """
 
     This creates a file name for you. I will take the log_file_name_prefix, then append a dt, then extension
@@ -90,7 +89,7 @@ def setup_file_logger(log_file_dir, log_file_name_prefix, logger_name=""):
         warning = screen and basic log file AND an addition "warnings" file to help it stand out.
         error = screen and basic log file AND an addition "error" file to help it stand out.
         critical = same as error. Note. generally used to mean abort, versus log error and continue
-    
+
     Returns the name/path of the new log file.
     IMPORTANT: Extensive use of logging, can degrade performance a little.
 
@@ -130,7 +129,6 @@ def setup_file_logger(log_file_dir, log_file_name_prefix, logger_name=""):
         # of a ProcessPool, you must give it a unique name or it will hold memory pointers
         # via loggin
         logger = logging.getLogger(logger_name)
-
 
     # !!!!! DEBUG LEVEL goes to log files only and not screen
     logger.setLevel(logging.DEBUG)

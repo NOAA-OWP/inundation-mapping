@@ -14,8 +14,8 @@ import rasterio
 from dotenv import load_dotenv
 
 import utils.shared_variables as sv
-from src_roughness_optimization import update_rating_curve
 from src.utils.shared_functions import setup_file_logger
+from src_roughness_optimization import update_rating_curve
 from utils.io import write_geodataframe
 
 
@@ -55,23 +55,27 @@ Outputs
                                 "layer", and median "HAND" value
 '''
 
+
 # Unpacks the dictionary in each list items. Only needed as we are using imap and dictionaries
 def _process_points(args):
     return process_points(**args)
 
+
 # TODO: Nov 2026: Until we get updated usage of MP that can handle logging
 # we have to stay with log_text inside child workers only.
 # For now, if exceptions occur in some places, the log info are lost defeating the purpose of log tracing
-def process_points(branch_dir,
-                   huc,
-                   branch_id,
-                   hand_path,
-                   catchments_path,
-                   catchments_poly_path,
-                   water_edge_df,
-                   htable_path,
-                   is_debug,
-                   hydroid_prefix_path):
+def process_points(
+    branch_dir,
+    huc,
+    branch_id,
+    hand_path,
+    catchments_path,
+    catchments_poly_path,
+    water_edge_df,
+    htable_path,
+    is_debug,
+    hydroid_prefix_path,
+):
     '''
     This function ingests geodataframe and attributes the point data with its hydroid and HAND values
     before passing a dataframe to the src_roughness_optimization.py workflow.
@@ -81,7 +85,7 @@ def process_points(branch_dir,
     - Projects the point data to matching CRS for HAND and hydroid rasters
     - Samples the hydroid and HAND raster values for each point and stores the values in dataframe
     - Calculates the median HAND value for all points by hydroid
-    
+
     Returns:
         - in_error: If true, it means stop downsteam coding processing, else continue
         - log_text: A list of strings to go to a log file.
@@ -142,9 +146,7 @@ def process_points(branch_dir,
 
     ## Intermediate output for debugging
     if is_debug:
-        branch_debug_pts_out_gpkg = os.path.join(
-            branch_dir, 'export_water_edge_df_' + branch_id + '.parquet'
-        )
+        branch_debug_pts_out_gpkg = os.path.join(branch_dir, 'export_water_edge_df_' + branch_id + '.parquet')
         write_geodataframe(water_edge_df, branch_debug_pts_out_gpkg, index=False)
         log_text.append(f"{branch_debug_pts_out_gpkg} saved")
 
@@ -185,8 +187,18 @@ def process_points(branch_dir,
     # )
 
     try:
-        log_msgs, in_error = update_rating_curve(branch_dir, water_edge_median_df, htable_path, huc, branch_id, 
-            catchments_poly_path, is_debug, source_tag, merge_prev_adj, sv.DOWNSTREAM_THRESHOLD)
+        log_msgs, in_error = update_rating_curve(
+            branch_dir,
+            water_edge_median_df,
+            htable_path,
+            huc,
+            branch_id,
+            catchments_poly_path,
+            is_debug,
+            source_tag,
+            merge_prev_adj,
+            sv.DOWNSTREAM_THRESHOLD,
+        )
         log_text.extend(log_msgs)
     except Exception as e:
         in_error = True
@@ -240,7 +252,7 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
         # write file
         parquet_filepath = os.path.join(huc_dir, 'debug_water_edge_df_' + huc + '.parquet')
         write_geodataframe(water_edge_df, parquet_filepath, index=False)
-        logging.debug(f"{parquet_filepath} saved")        
+        logging.debug(f"{parquet_filepath} saved")
 
     # Drop a column that will never be uesd to help with memory
     water_edge_df = water_edge_df.drop(columns=['path'])
@@ -261,7 +273,9 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
         # If a branch failed previously, it will not have a hydrotable  and that is ok.
         htable_path = os.path.join(branch_dir, 'hydroTable_' + branch_id + '.csv')
         if not os.path.exists(htable_path):
-            logging.warning(f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed")
+            logging.warning(
+                f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed"
+            )
             continue
 
         # If the hydrotable is there, then the rest of these should be
@@ -288,11 +302,11 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
             "water_edge_df": water_edge_df,
             "htable_path": htable_path,
             "is_debug": is_debug,
-            "hydroid_prefix_path": hydroid_prefix_path
+            "hydroid_prefix_path": hydroid_prefix_path,
         }
         procs_list.append(args)
 
-#         tmp_ctr += 1
+    #         tmp_ctr += 1
 
     results = []
     # TODO: Nov 2026: This should be ugpraded, mostly for tracing, debugging and logs
@@ -328,9 +342,8 @@ def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     begin_time = dt.datetime.now()
     # Create log file for processing records
-    log_file_path = setup_file_logger(log_dir, "src_adjust_spatial_obs")
+    setup_file_logger(log_dir, "src_adjust_spatial_obs")
     logging.debug("Start src adjust spatial obs")
-    # print(f"Logs will be saved to {log_file_path}")
     ## Create log file for processing records
 
     print('This may take a few minutes...')

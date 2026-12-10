@@ -65,7 +65,7 @@ class GageCrosswalk(object):
         if self.gages.empty:
             print(f'There are no gages for branch {self.branch_id}')
             # os._exit(0)
-            return            
+            return
 
         # Snap to dem derived flow lines
         self.snap_to_dem_derived_flows(input_flows_filename)

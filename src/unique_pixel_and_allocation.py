@@ -12,6 +12,7 @@ import whitebox
 wbt = whitebox.WhiteboxTools()
 wbt.verbose = False
 
+
 def stream_pixel_zones(stream_pixels, unique_stream_pixels):
     '''
     This function will assign a unique ID for each stream pixel and writes to file. It then uses this raster to run GRASS r.grow.distance tool to create the allocation and proximity rasters required to complete the lateral thalweg conditioning.

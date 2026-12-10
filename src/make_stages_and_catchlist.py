@@ -32,9 +32,9 @@ def make_stages_and_catchlist(
     stages_max = stages_max + stages_interval
     stages = np.round(np.arange(stages_min, stages_max, stages_interval), 4)
     with open(stages_filename, 'w') as f:
-            f.write("Stage\n")
-            for stage in stages:
-                f.write("{}\n".format(stage))    
+        f.write("Stage\n")
+        for stage in stages:
+            f.write("{}\n".format(stage))
 
     try:
         # areasqkm = catchments['areasqkm'].tolist()
@@ -60,13 +60,14 @@ def make_stages_and_catchlist(
     # with a record count as the first row when it is later feed into taudem.
     # Manually write a line back to the top of the file. Not the pretties answer, but it is easier
     # than making a manual DF row with just one column created which would also leave a bunch of
-    # empty spaces on the end. 
+    # empty spaces on the end.
     # Also: use of inplace here is fine, just not with pandas
     with fileinput.input(catchlist_filename, inplace=True) as file:
         for line in file:
             if file.isfirstline():
                 print(len(catchments_df))  # Inserts the new line at the very top
             print(line, end="")  # Prints the original lines back into the file
+
 
 if __name__ == '__main__':
     # Parse arguments.

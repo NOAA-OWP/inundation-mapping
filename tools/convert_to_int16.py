@@ -56,7 +56,9 @@ def convert_to_int16(branch_dir: str):
 
                 # Preserve the last four digits only since the first four of HydroIDs are ubiquitous amongst all HUC08
                 nodata, crs = catchment.rio.nodata, catchment.rio.crs
-                catchment.data = xr.where(catchment != nodata, catchment - int(hydroid_prefix) * 10000, catchment)
+                catchment.data = xr.where(
+                    catchment != nodata, catchment - int(hydroid_prefix) * 10000, catchment
+                )
 
                 catchment = catchment.astype(np.int16)
                 catchment.rio.write_nodata(nodata, inplace=True)
@@ -85,10 +87,10 @@ def convert_to_int16(branch_dir: str):
 
                 rem.rio.to_raster(r, dtype=np.int16, compress="LZW", tiled=True)
 
-
     except Exception:
         print(traceback.format_exc())
         sys.exit(1)
+
 
 if __name__ == "__main__":
 

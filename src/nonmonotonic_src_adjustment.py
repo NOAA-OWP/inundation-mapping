@@ -7,9 +7,8 @@
 import datetime as dt
 import logging
 import os
-import traceback
 import sys
-
+import traceback
 from argparse import ArgumentParser
 from os.path import join
 
@@ -17,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from src.utils.shared_functions import setup_file_logger
+
 
 # -------------------------------------------------------
 # Analysing each HydroID SRC for nonmonotonic SRC
@@ -271,10 +271,8 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
 
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, f"subdiv_src_nonmonotonic_src_adjustment")
-
-    # print(f"Logs will be saved to {log_file_path}")
-    logging.debug("Start of processing nonmonotonic adjs")    
+    setup_file_logger(log_dir, "subdiv_src_nonmonotonic_src_adjustment")
+    logging.debug("Start of processing nonmonotonic adjs")
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')
 
@@ -294,8 +292,7 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
         end_time = dt.datetime.now()
         logging.debug('END TIME: ' + str(end_time) + '\n')
         tot_run_time = end_time - begin_time
-        logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))        
-
+        logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
 
 
 if __name__ == '__main__':

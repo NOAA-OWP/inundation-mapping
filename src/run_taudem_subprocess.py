@@ -10,12 +10,9 @@ import pandas as pd
 
 from src.utils.io import calculate_gdal_cache_mb
 
+
 # NOTE: Dec 2026: mpiexec cores managed at an enviro stage as value of 1. This avoids accidental CPU overclocking.
-def run_cmd_streamed(
-    cmd: list[str],
-    env: dict[str, str],
-    do_return_std_out = False
-):
+def run_cmd_streamed(cmd: list[str], env: dict[str, str], do_return_std_out=False):
     """Run a command and process combined stdout/stderr line by line without pipe deadlocks.
     Returns:
         - a list of strings. It will always include errors, but if do_return_std_out, then it also
@@ -36,27 +33,31 @@ def run_cmd_streamed(
         stderr=subprocess.STDOUT if do_return_std_out else subprocess.PIPE,
         text=True,
         bufsize=1,
-        start_new_session=True
+        start_new_session=True,
     ) as proc:
 
         try:
             # We will always get either one or the other back
             rtn_stdout, rtn_stderr = proc.communicate()
-              
+
             if do_return_std_out:
                 # stderr and stdout are both merged into rtn_stdout by default (subprocess.STDOUT)
                 if proc.returncode != 0:
-                    raise RuntimeError(f"TauDEM d8flowdir failed with exit code {proc.returncode}."
-                                       f"Details: {rtn_stdout.strip()}")
+                    raise RuntimeError(
+                        f"TauDEM d8flowdir failed with exit code {proc.returncode}."
+                        f"Details: {rtn_stdout.strip()}"
+                    )
                 else:
                     rtn_output = rtn_stdout.splitlines()
             else:
                 # We throw an error with stderr output, but only if there is an error
                 # otherwise we drop it
                 if proc.returncode != 0:
-                    raise RuntimeError(f"TauDEM d8flowdir failed with exit code {proc.returncode}."
-                                       f" Details: {rtn_stderr.strip()}")
-            
+                    raise RuntimeError(
+                        f"TauDEM d8flowdir failed with exit code {proc.returncode}."
+                        f" Details: {rtn_stderr.strip()}"
+                    )
+
         except BaseException:
             # Kill mpiexec and all child ranks cleanly on error or Ctrl+C
             try:
@@ -81,18 +82,25 @@ def run_flowdircond(taudem_dir, p_path, z_path, zfdc_path):
         zfdc_path: Output conditioned DEM file path
     """
 
-
     try:
         err_details = ""
 
         # Construct the command
-        cmd = ["mpiexec", "-n", "1",
-                f"{taudem_dir}/flowdircond", "-p", p_path, "-z", z_path, "-zfdc", zfdc_path]
+        cmd = [
+            "mpiexec",
+            "-n",
+            "1",
+            f"{taudem_dir}/flowdircond",
+            "-p",
+            p_path,
+            "-z",
+            z_path,
+            "-zfdc",
+            zfdc_path,
+        ]
 
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        with subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-        ) as process:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
 
             # Read the output line by line as it is generated
             for line in process.stdout:
@@ -110,8 +118,9 @@ def run_flowdircond(taudem_dir, p_path, z_path, zfdc_path):
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM flowdircond failed with exit code {process.returncode}." \
-                f" Details: {err_details}")
+            raise RuntimeError(
+                f"TauDEM flowdircond failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -140,7 +149,10 @@ def run_streamnet(
     """
 
     # Construct the command
-    cmd = ["mpiexec", "-n", "1",
+    cmd = [
+        "mpiexec",
+        "-n",
+        "1",
         f"{taudem_dir}/streamnet",
         "-p",
         p_path,
@@ -166,9 +178,7 @@ def run_streamnet(
         err_details = ""
 
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        with subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-        ) as process:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
             # Read the output line by line as it is generated
             for line in process.stdout:
 
@@ -185,8 +195,9 @@ def run_streamnet(
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM streamnet failed with exit code {process.returncode}." \
-				f" Details: {err_details}")
+            raise RuntimeError(
+                f"TauDEM streamnet failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -208,27 +219,26 @@ def run_gagewatershed(taudem_dir, p_path, gw_path, o_path, id_path):
     """
 
     # Construct the command
-    cmd = ["mpiexec",
-            "-n",
-            "1",
-            f"{taudem_dir}/gagewatershed",
-            "-p",
-            p_path,
-            "-gw",
-            gw_path,
-            "-o",
-            o_path,
-            "-id",
-            id_path
+    cmd = [
+        "mpiexec",
+        "-n",
+        "1",
+        f"{taudem_dir}/gagewatershed",
+        "-p",
+        p_path,
+        "-gw",
+        gw_path,
+        "-o",
+        o_path,
+        "-id",
+        id_path,
     ]
 
     try:
         err_details = ""
 
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        with subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-        ) as process:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
             # Read the output line by line as it is generated
             for line in process.stdout:
 
@@ -245,8 +255,9 @@ def run_gagewatershed(taudem_dir, p_path, gw_path, o_path, id_path):
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM gagewatershed failed with exit code {process.returncode}." \
-				f" Details: {err_details}")
+            raise RuntimeError(
+                f"TauDEM gagewatershed failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -270,29 +281,30 @@ def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_pat
     """
 
     # Construct the command
-    cmd = ["mpiexec", "-n", "1",
-           f"{taudem_dir}/catchhydrogeo",
-            "-hand",
-            hand_path,
-            "-catch",
-            catch_path,
-            "-catchlist",
-            catchlist_path,
-            "-slp",
-            slp_path,
-            "-h",
-            h_path,
-            "-table",
-            table_path
+    cmd = [
+        "mpiexec",
+        "-n",
+        "1",
+        f"{taudem_dir}/catchhydrogeo",
+        "-hand",
+        hand_path,
+        "-catch",
+        catch_path,
+        "-catchlist",
+        catchlist_path,
+        "-slp",
+        slp_path,
+        "-h",
+        h_path,
+        "-table",
+        table_path,
     ]
 
     try:
         err_details = ""
 
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        with subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-        ) as process:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
 
             # Run the process and capture the streams, it will wait for it.
             # stdout, stderr = process.communicate()
@@ -312,29 +324,31 @@ def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_pat
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM catchhydrogeo failed with exit code {process.returncode}." \
-				f" Details: {err_details}")
-                
+            raise RuntimeError(
+                f"TauDEM catchhydrogeo failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
+
         # ++++++++++++++++++++++++++++++++
         # Oct 2026,
         # After talking to Carson, we thought it would be better to adjust things here for now.
-        
+
         # With the new TauDEM 5.5, it also completely changed column names.
         # As we have so many downstream that is affected, just load only the columns we need
         # and change the column names.
-        col_mapping = {'Id': 'CatchId',
-                    'Stage_m': 'Stage',
-                    'ReachWetArea_m2': 'SurfaceArea (m2)',
-                    'ReachBedArea_m2': 'BedArea (m2)',
-                    'ReachVolume_m3': 'Volume (m3)',
-                    'ReachSlope': 'SLOPE',
-                    'ReachLength_m': 'LENGTHKM',
-                    'CatchArea_m2': 'AREASQKM'
+        col_mapping = {
+            'Id': 'CatchId',
+            'Stage_m': 'Stage',
+            'ReachWetArea_m2': 'SurfaceArea (m2)',
+            'ReachBedArea_m2': 'BedArea (m2)',
+            'ReachVolume_m3': 'Volume (m3)',
+            'ReachSlope': 'SLOPE',
+            'ReachLength_m': 'LENGTHKM',
+            'CatchArea_m2': 'AREASQKM',
         }
         # ++++ Note: While our original column was incorrectly named "LENGTHKM", it was really in meters
         #  even in our pre TauDEM 5.5 code.
         hydro_df = pd.read_csv(table_path)
-        
+
         # For reasons unknown, when TauDEM makes the src_base_{branchid}.csv  (table_path), it is having a bit of trouble
         # with the column headers. The first column 'ID' is fine but all of the rest of the column headers names have a space
         # in front of them. ie) ' Stage_m' instead of `Stage_m` and ` ReachSlope`, instead of `ReachSlope.`
@@ -342,7 +356,9 @@ def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_pat
         # Strip spaces first, then rename if it matches your dictionary
         hydro_df = hydro_df.rename(columns=lambda x: col_mapping.get(x.strip(), x.strip()))
 
-        hydro_df['AREASQKM'] = np.where(hydro_df['AREASQKM'] != 0, hydro_df['AREASQKM'] / 1000000, hydro_df['AREASQKM'])
+        hydro_df['AREASQKM'] = np.where(
+            hydro_df['AREASQKM'] != 0, hydro_df['AREASQKM'] / 1000000, hydro_df['AREASQKM']
+        )
 
         hydro_df.to_csv(table_path, index=False)
 

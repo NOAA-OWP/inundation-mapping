@@ -2,7 +2,6 @@ import os
 import traceback
 from collections import deque
 
-
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -17,6 +16,7 @@ gpd.options.io_engine = "pyogrio"
 # +++++++++++++++++++++++++++++++
 # NOTE: This is called by various py files. Some of those py files, are calling this function via MPs, but some are not. As most of those MP's are not yet setup for newer shared_function MPs which loggers built in, we have to stick with using a log_text. Once all of those calling py files are fixed, then we can use a standard python logger in in here.
 # +++++++++++++++++++++++++++++++
+
 
 # TODO: Nov 6, 2026:
 # This function is way to big and really should be split up to smaller functions.
@@ -104,7 +104,7 @@ def update_rating_curve(
     log_text = []
     in_error = False
 
-    msg=(
+    msg = (
         "Processing "
         + str(source_tag)
         + " calibration for huc --> "
@@ -137,7 +137,8 @@ def update_rating_curve(
         ## Read in the hydroTable.csv and check wether it has previously been updated
         # (rename default columns if needed)
         df_htable = pd.read_csv(
-            htable_path, dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object}
+            htable_path,
+            dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object},
         )
         df_prev_adj = pd.DataFrame()  # initialize empty df for populating/checking later
         if 'precalb_discharge_cms' not in df_htable.columns:  # need this column to exist before continuing
@@ -213,7 +214,7 @@ def update_rating_curve(
                     + str(branch_id)
                     + ' hydroid: '
                     + str(row.hydroid)
-                ) 
+                )
                 print(msg)
                 log_text.append(msg)
             else:
@@ -248,7 +249,8 @@ def update_rating_curve(
                 df_nvalues.loc[index, 'discharge_cms'] = find_src_stage.discharge_cms
 
         if 'discharge_cms' not in df_nvalues:
-            msg = ('ERROR: "discharge_cms" column does not exist in df_nvalues df: '
+            msg = (
+                'ERROR: "discharge_cms" column does not exist in df_nvalues df: '
                 + str(huc)
                 + '  branch id: '
                 + str(branch_id)
@@ -371,8 +373,9 @@ def update_rating_curve(
 
         ## Need to check that there are non-lake hydroids in the branch hydrotable (prevents downstream error)
         df_htable_check_lakes = df_nmerge.loc[df_nmerge['LakeID'] == -999]
-        if df_htable_check_lakes.empty:        
-            msg = ('WARNING!! HUC: '
+        if df_htable_check_lakes.empty:
+            msg = (
+                'WARNING!! HUC: '
                 + str(huc)
                 + '  branch id: '
                 + str(branch_id)
@@ -471,9 +474,7 @@ def update_rating_curve(
                         how='left',
                         on='HydroID',
                     )
-                    output_catchments['src_calibrated'] = output_catchments['src_calibrated'].fillna(
-                        'False'
-                    )
+                    output_catchments['src_calibrated'] = output_catchments['src_calibrated'].fillna('False')
 
                     # TODO: Nov 2026: Research this. Why does this neeed a second attempt?
                     # Likely not multiple mp's writing to the same file, so not sure.
@@ -499,8 +500,7 @@ def update_rating_curve(
                             write_geodataframe(
                                 output_catchments, catchments_poly_path, index=False, overwrite=True
                             )
-                            log_text.append(
-                                'Successful second attempt to write output_catchments GeoParquet')
+                            log_text.append('Successful second attempt to write output_catchments GeoParquet')
                         except Exception as e:
                             second_attempt_error_message = "ERROR: Failed to write to catchments GeoParquet file even after deleting the original"
                             print(second_attempt_error_message)

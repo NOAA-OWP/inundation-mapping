@@ -178,7 +178,9 @@ def create_master_metrics_csv(
 
                                                 list_to_write.append(sub_list_to_append)
                 except ValueError as ve:
-                    print(f"ValueError in create_master_metrics_csv (['ble', 'ifc', 'ras2fim']): [{each_test_case}]: {ve}")
+                    print(
+                        f"ValueError in create_master_metrics_csv (['ble', 'ifc', 'ras2fim']): [{each_test_case}]: {ve}"
+                    )
                     print(traceback.print_exc())
                     pass
 

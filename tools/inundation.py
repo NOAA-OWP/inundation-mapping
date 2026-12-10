@@ -793,12 +793,9 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
     # with mismatched lengths is deprecated
     # src_df = pd.DataFrame.from_dict(catchmentStagesDict, orient='index')
     max_len = max((len(v) for v in catchmentStagesDict.values()), default=0)
-    padded_dict = {
-        k: list(v) + [np.nan] * (max_len - len(v))
-        for k, v in catchmentStagesDict.items()
-    }
-    src_df = pd.DataFrame.from_dict(padded_dict, orient='index')    
-    
+    padded_dict = {k: list(v) + [np.nan] * (max_len - len(v)) for k, v in catchmentStagesDict.items()}
+    src_df = pd.DataFrame.from_dict(padded_dict, orient='index')
+
     src_df = src_df.reset_index()
     src_df.columns = ['HydroID', 'stage_inund']
     htable_req_cols = ['HUC', 'feature_id', 'HydroID', 'stage', 'discharge_cms', 'LakeID']

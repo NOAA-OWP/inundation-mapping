@@ -9,7 +9,6 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from numpy import unique
-# from rasterstats import zonal_stats
 
 from utils.fim_enums import FIM_exit_codes
 from utils.io import write_geodataframe
@@ -17,13 +16,16 @@ from utils.shared_functions import getDriver
 from utils.shared_variables import FIM_ID
 
 
+# from rasterstats import zonal_stats
+
+
 # Define acceptable slope range
 # TODO: Nov 2026: A variable with same name of SLOPE_MIN is in params_template.env
-SLOPE_MIN = 9.999e-7  
+SLOPE_MIN = 9.999e-7
 SLOPE_MAX = 0.5
 
 # Debugging settings
-pd.set_option("display.max_rows", None) 
+pd.set_option("display.max_rows", None)
 pd.set_option("display.max_columns", None)
 pd.set_option("display.width", 200)
 
@@ -267,15 +269,17 @@ def add_crosswalk(
     # Oct 2026: Let's only load the columns we need.
     # TODO: review the new src_base_{}.txt file as TauDEM now gives us a bunch of new columns.
     # Might save us from having to calculate some of them as they might be included now.
-    col_mapping = ['CatchId',
-                   'Stage',
-                   'Number of Cells',
-                   'SurfaceArea (m2)',
-                   'BedArea (m2)',
-                   'Volume (m3)',
-                   'SLOPE',
-                   'LENGTHKM',
-                   'AREASQKM']
+    col_mapping = [
+        'CatchId',
+        'Stage',
+        'Number of Cells',
+        'SurfaceArea (m2)',
+        'BedArea (m2)',
+        'Volume (m3)',
+        'SLOPE',
+        'LENGTHKM',
+        'AREASQKM',
+    ]
 
     input_src_base = pd.read_csv(input_srcbase_fileName, dtype=object, usecols=col_mapping)
     # Oct 2026: Why don't we do this when we create the column? We want to redo all column names anyways
@@ -293,14 +297,9 @@ def add_crosswalk(
 
     # Prioritize HFAB slope values, then fall back to IRIS-SWORD, and finally
     # use the original rise/run slope as the last resort for any remaining gaps.
-    input_src_base['SLOPE_HFAB'] = pd.to_numeric(
-        input_src_base['SLOPE_HFAB'], errors='coerce')
-    input_src_base['SLOPE_IRIS_SWORD'] = pd.to_numeric(
-        input_src_base['SLOPE_IRIS_SWORD'], errors='coerce')
-    input_src_base['SLOPE_RISE_RUN'] = pd.to_numeric(
-        input_src_base['SLOPE_RISE_RUN'], errors='coerce')
-
-
+    input_src_base['SLOPE_HFAB'] = pd.to_numeric(input_src_base['SLOPE_HFAB'], errors='coerce')
+    input_src_base['SLOPE_IRIS_SWORD'] = pd.to_numeric(input_src_base['SLOPE_IRIS_SWORD'], errors='coerce')
+    input_src_base['SLOPE_RISE_RUN'] = pd.to_numeric(input_src_base['SLOPE_RISE_RUN'], errors='coerce')
 
     input_src_base['SLOPE'] = (
         input_src_base['SLOPE_HFAB']
@@ -429,7 +428,9 @@ def add_crosswalk(
             'Discharge (m3s-1)',
         ],
     ]
-    output_hydro_table = output_hydro_table.rename(columns={'Stage': 'stage', 'Discharge (m3s-1)': 'discharge_cms'})
+    output_hydro_table = output_hydro_table.rename(
+        columns={'Stage': 'stage', 'Discharge (m3s-1)': 'discharge_cms'}
+    )
 
     # Set placeholder variables to be replaced in post-processing (as needed).
     # Create here to ensure consistent column vars. These variables represent the original unmodified values
@@ -501,8 +502,6 @@ def add_crosswalk(
 
     # Nov 2.
     # We lost at least some records columns of src_calibrated.
-
-
 
     # write out
     write_geodataframe(output_catchments, output_catchments_fileName, index=False)

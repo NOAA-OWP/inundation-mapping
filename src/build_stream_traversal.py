@@ -18,6 +18,8 @@ Required Arguments:
         wbd8          = HUC8 boundary dataset
         hydro_id       = name of ID column (string)
 '''
+
+
 class build_stream_traversal_columns(object):
     '''Tool class for updating the next down IDs of stream features.'''
 
@@ -85,17 +87,19 @@ class build_stream_traversal_columns(object):
                 streams_gdf[from_node] = streams_gdf[from_node].astype('Int32')
 
             if to_node not in streams_gdf.columns:
-                streams_gdf[to_node] =  np.int32(-1)
+                streams_gdf[to_node] = np.int32(-1)
             else:
                 streams_gdf[to_node] = streams_gdf[to_node].astype('Int32')
 
             streams_gdf = streams_gdf.sort_values(by=[hydro_id], ascending=True).copy()
-    
+
             xy_dict = {}
             for row in streams_gdf.itertuples():
                 if pd.isna(row.geometry):  # Hummm.. would any ever have missing geoms?
-                    print(f"Possible Error: hydro_id: {hydro_id} has a record with a missing geometry." \
-                            " Research required.")
+                    print(
+                        f"Possible Error: hydro_id: {hydro_id} has a record with a missing geometry."
+                        " Research required."
+                    )
                 else:
                     # print("++++++")
                     # print(f"idx is {row.Index}")
@@ -111,7 +115,7 @@ class build_stream_traversal_columns(object):
                         # print(f"from key is {xy_dict[from_key]}")
                         streams_gdf.at[row.Index, from_node] = xy_dict[from_key]
                     else:
-                        #print(f"len(xy_dict) + 1 is {len(xy_dict) + 1}")
+                        # print(f"len(xy_dict) + 1 is {len(xy_dict) + 1}")
                         xy_dict[from_key] = len(xy_dict) + 1
                         streams_gdf.at[row.Index, from_node] = xy_dict[from_key]
 
@@ -150,7 +154,7 @@ class build_stream_traversal_columns(object):
 
             # if row.Index > 2:
             #     print("all done")
-            #     sys.exit(1)                
+            #     sys.exit(1)
 
             # print(f"row.From_Node is {row.From_Node}")
 
@@ -158,7 +162,7 @@ class build_stream_traversal_columns(object):
             if row.From_Node not in dnodes:
                 # lstHydroIDs = [row.HydroID]
                 # print("here 1")
-                # print("........... lstHydroIDs is")                    
+                # print("........... lstHydroIDs is")
                 # print(lstHydroIDs)
                 # TODO: Oct 2026: Does the second element really does not need to be a list?
                 dnodes.setdefault(row.From_Node, [row.HydroID])
@@ -166,13 +170,13 @@ class build_stream_traversal_columns(object):
                 # TODO: Oct 2026: This has to be wrong, why keep writing to itself?
                 lstHydroIDs = dnodes[row.From_Node]
                 # print("here 2")
-                # print("........... lstHydroIDs is")                    
+                # print("........... lstHydroIDs is")
                 # print(lstHydroIDs)
                 lstHydroIDs.append(lstHydroIDs)
 
-        # print("............ dnodes is ")                
+        # print("............ dnodes is ")
         # print(dnodes)
-        # print("................") 
+        # print("................")
 
         # for each stream segment, search dict for HydroID downstream and
         # for urow in streams[[next_down_id, to_node, from_node, hydro_id]].iterrows():
@@ -182,12 +186,12 @@ class build_stream_traversal_columns(object):
 
             # if row.Index > 2:
             #     print("all done")
-            #     sys.exit(1)       
+            #     sys.exit(1)
 
             tonodecol = row.To_Node
             nextdownIDcol = row.NextDownID
             hydroIDcol = row.HydroID
-            # print(f"... row is {row.NextDownID}; {row.To_Node}; {row.From_Node}; {row.HydroID}")                
+            # print(f"... row is {row.NextDownID}; {row.To_Node}; {row.From_Node}; {row.HydroID}")
             try:
                 next_down_ids = dnodes[tonodecol]
             except:

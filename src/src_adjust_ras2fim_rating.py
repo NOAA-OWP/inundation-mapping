@@ -6,15 +6,17 @@ import logging
 import os
 import sys
 from multiprocessing import Pool
-# from pathlib import Path
 
 import pandas as pd
 
+from src.utils.shared_functions import setup_file_logger
 from src_roughness_optimization import update_rating_curve
 from utils.shared_functions import check_file_age
 from utils.shared_variables import DOWNSTREAM_THRESHOLD
 
-from src.utils.shared_functions import setup_file_logger
+
+# from pathlib import Path
+
 
 pd.set_option("display.max_rows", 500)
 pd.set_option("display.max_columns", None)
@@ -49,12 +51,15 @@ Outputs
                         'discharge_cms','nwm_recur_flow_cms','nwm_recur','layer'
 '''
 
+
 # Unpacks the dictionary in each list items. Only needed as we are using imap and dictionaries
 def _run_update_rating_curve(args):
     return update_rating_curve(**args)
 
 
-def create_ras2fim_rating_database(huc_ras_input_file, ras_elev_df, nwm_recurr_filepath, log_dir, ras_rc_filename):
+def create_ras2fim_rating_database(
+    huc_ras_input_file, ras_elev_df, nwm_recurr_filepath, log_dir, ras_rc_filename
+):
     section_start_time = dt.datetime.now()
 
     logging.debug('Processing database for RAS2FIM flow/WSE at NWM flow recur intervals...')
@@ -82,7 +87,8 @@ def create_ras2fim_rating_database(huc_ras_input_file, ras_elev_df, nwm_recurr_f
         ["location_id", "HydroID", "feature_id", "levpa_id", "HUC8", "dem_adj_elevation", "source"]
     ].copy()
     cross_df = cross_df.rename(
-        columns={'dem_adj_elevation': 'hand_datum', 'HydroID': 'hydroid', 'HUC8': 'huc'})
+        columns={'dem_adj_elevation': 'hand_datum', 'HydroID': 'hydroid', 'HUC8': 'huc'}
+    )
 
     # filter null location_id rows from cross_df
     cross_df = cross_df[cross_df.location_id.notnull()]
@@ -198,7 +204,7 @@ def create_ras2fim_rating_database(huc_ras_input_file, ras_elev_df, nwm_recurr_f
         check_variance_df = calc_df[calc_df['check_variance'] > 0.1]
         if not check_variance_df.empty:
             logging.debug("Warning: Large variance (>10%) between NWM flow and closest RAS2FIM flow -->")
-            logging.debug(f"Recs affected: {len(check_variance_df)}")            
+            logging.debug(f"Recs affected: {len(check_variance_df)}")
             logging.debug(check_variance_df)
             logging.debug("")
         check_variance_df = None
@@ -240,11 +246,13 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
         # Define paths to HAND raster, catchments raster, and synthetic rating curve JSON.
         branch_dir = os.path.join(huc_dir, 'branches', branch_id)
 
-       # ----------- validate paths ---------------
+        # ----------- validate paths ---------------
         # If a branch failed previously, it will not have a hydrotable  and that is ok.
         htable_path = os.path.join(branch_dir, 'hydroTable_' + branch_id + '.csv')
         if not os.path.exists(htable_path):
-            logging.warning(f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed")
+            logging.warning(
+                f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed"
+            )
             continue
 
         # If the hydrotable is there, then the rest of these should be
@@ -253,7 +261,7 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
         )
         if not os.path.exists(catchments_path):
             raise Exception(f"{catchments_path} is missing")
-                
+
         catchments_poly_path = os.path.join(
             branch_dir, 'gw_catchments_reaches_filtered_addedAttributes_crosswalked_' + branch_id + '.parquet'
         )
@@ -262,29 +270,29 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
 
         if water_edge_median_ds.empty:
             logging.warning(f"WARNING: there are no level path ids for branch id {branch_id}")
-            continue   
+            continue
 
         logging.debug('Will perform SRC adjustments for huc: ' + str(huc) + ' - branch-id: ' + str(branch_id))
 
         args = {
-                "fim_directory": branch_dir,
-                "water_edge_median_df": water_edge_median_ds,
-                "htable_path": htable_path,
-                "huc": huc,
-                "branch_id": branch_id,
-                "catchments_poly_path": catchments_poly_path,
-                "debug_outputs_option": is_debug,
-                "source_tag": source_tag,
-                "merge_prev_adj": merge_prev_adj,
-                "down_dist_thresh": DOWNSTREAM_THRESHOLD
-                }
+            "fim_directory": branch_dir,
+            "water_edge_median_df": water_edge_median_ds,
+            "htable_path": htable_path,
+            "huc": huc,
+            "branch_id": branch_id,
+            "catchments_poly_path": catchments_poly_path,
+            "debug_outputs_option": is_debug,
+            "source_tag": source_tag,
+            "merge_prev_adj": merge_prev_adj,
+            "down_dist_thresh": DOWNSTREAM_THRESHOLD,
+        }
         procs_list.append(args)
 
     # multiprocess all available branches
     logging.debug(f"Calculating new SRCs for {len(procs_list)} branches using {branch_jobs} jobs...")
 
     results = []
-    # TODO: Nov 2026: This should be ugpraded, mostly for tracing, debugging and logs    
+    # TODO: Nov 2026: This should be ugpraded, mostly for tracing, debugging and logs
     with Pool(processes=branch_jobs) as pool:
         for map_output in pool.imap(_run_update_rating_curve, procs_list):
             results.append(map_output)
@@ -321,7 +329,7 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
     logging.info("Start src adjust ras2fim rating")
     print(f"Logs will be saved to {log_file_path}")
     logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')    
+    logging.debug('#########################################################')
 
     # since we already copied the ras2fim data, if it's available inside tempHucDataDir, we can just check for its availablity to do the job
     huc = os.path.basename(os.path.normpath(huc_dir))
@@ -355,7 +363,9 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
 
     print('This may take a few minutes...')
     logging.debug("Starting create RAS2FIM rating db")
-    ras_df = create_ras2fim_rating_database(huc_ras_input_file, ras_elev_df, nwm_recurr_filepath, log_dir, ras_rc_filename)
+    ras_df = create_ras2fim_rating_database(
+        huc_ras_input_file, ras_elev_df, nwm_recurr_filepath, log_dir, ras_rc_filename
+    )
 
     ## Create huc proc_list for multiprocessing and execute the update_rating_curve function
     branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs)

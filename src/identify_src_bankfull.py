@@ -4,9 +4,8 @@ import argparse
 import datetime as dt
 import logging
 import os
-import traceback
 import sys
-
+import traceback
 from multiprocessing import Pool
 from os.path import isdir, isfile, join
 
@@ -24,26 +23,28 @@ sns.set_theme(style="whitegrid")
 def _run_bankfull_lookup(args):
     return src_bankfull_lookup(**args)
 
+
 # TODO: Nov 2026: For now, we will build up a list of log messages in this child MP worker.
 # We will do this until we upgrade the pool where we can have each worker write to the log(s)
 # instead of collecting it as a return from each worker
-def src_bankfull_lookup(src_orig_full_filename, df_bflows, huc, branch_id, src_plot_option, huc_src_plots_output_dir):
-
+def src_bankfull_lookup(
+    src_orig_full_filename, df_bflows, huc, branch_id, src_plot_option, huc_src_plots_output_dir
+):
     """
-        Identify the SRC bankfull stage values using the NWM bankfull estimated flows
+    Identify the SRC bankfull stage values using the NWM bankfull estimated flows
 
-        Parameters
-        ----------
-        fim_dir : str
-            Directory containing FIM output folders.
-        bankfull_flow_dir : str
-            Directory containing "bankfull" flows files (e.g. NWM bankfull estimated recurr).
-        branch_jobs : str
-            Number of branch jobs.
-        plots : str
-            Optional: Flag to create SRC plots for all hydroids (True/False)
+    Parameters
+    ----------
+    fim_dir : str
+        Directory containing FIM output folders.
+    bankfull_flow_dir : str
+        Directory containing "bankfull" flows files (e.g. NWM bankfull estimated recurr).
+    branch_jobs : str
+        Number of branch jobs.
+    plots : str
+        Optional: Flag to create SRC plots for all hydroids (True/False)
     """
-    
+
     log_text = []
     has_error = False
 
@@ -176,7 +177,7 @@ def src_bankfull_lookup(src_orig_full_filename, df_bflows, huc, branch_id, src_p
         ## The bankfull ratio variables below were previously used for the composite variable roughness routine
         ##      (not currently implimented)
 
-        ## NOTE: if this comment block below gets reimplemented.. get rid of the inplace=True. 
+        ## NOTE: if this comment block below gets reimplemented.. get rid of the inplace=True.
         # inplace=True needs to be removed system wide (all files).
 
         # ## Calculate the channel portion of bankfull Volume
@@ -225,7 +226,7 @@ def src_bankfull_lookup(src_orig_full_filename, df_bflows, huc, branch_id, src_p
 
         ## Output new SRC with bankfull column
         df_src.to_csv(src_orig_full_filename, index=False)
-        
+
         # Once this script can handle logging.debug, add this back in so we can help trace page progress.
         # log_text.append(f"{src_orig_full_filename} updated")
         # logging.debug(f"{src_orig_full_filename} updated")  (or similar logging object)
@@ -334,10 +335,10 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
 
     ## initiate log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, "identify_src_bankfull")
+    # log_file_path = setup_file_logger(log_dir, "identify_src_bankfull")
+    setup_file_logger(log_dir, "identify_src_bankfull")
 
     logging.debug("Start Identify Src Bankfull")
-    # print(f"Logs will be saved to {log_file_path}")
     print('This may take a few minutes...')
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')
@@ -360,18 +361,20 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
             #   orginial src_full_crosswalked.csv
             if isfile(src_orig_full_filename):
                 args = {
-                        'src_orig_full_filename': src_orig_full_filename,
-                        'df_bflows': df_bflows,
-                        'huc': huc,
-                        'branch_id': branch_id,
-                        'src_plot_option': src_plot_option,
-                        'huc_src_plots_output_dir': huc_src_plots_output_dir,
-                    }
+                    'src_orig_full_filename': src_orig_full_filename,
+                    'df_bflows': df_bflows,
+                    'huc': huc,
+                    'branch_id': branch_id,
+                    'src_plot_option': src_plot_option,
+                    'huc_src_plots_output_dir': huc_src_plots_output_dir,
+                }
                 procs_list.append(args)
             else:
-                msg = (f"HUC: {str(huc)}  branch id: {str(branch_id)}: "
-                "WARNING --> can not find the SRC crosswalked csv file in the fim output dir:" 
-                f" {str(branch_dir)}  - skipping this branch!!!")
+                msg = (
+                    f"HUC: {str(huc)}  branch id: {str(branch_id)}: "
+                    "WARNING --> can not find the SRC crosswalked csv file in the fim output dir:"
+                    f" {str(branch_dir)}  - skipping this branch!!!"
+                )
                 logging.warning(msg)
 
         logging.debug("")
@@ -380,7 +383,7 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
         if mp_error:
             print("Aborting...")
             sys.exit(1)  # messages already added to screen/logging
-    
+
     except Exception:
         logging.critical(f"Critical Error while processing bankfull for {huc_dir}")
         logging.critical(traceback.format_exc())
@@ -393,8 +396,8 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
         end_time = dt.datetime.now()
         logging.debug('END TIME: ' + str(end_time))
         tot_run_time = end_time - begin_time
-        logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))   
-        
+        logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(

@@ -3,7 +3,6 @@
 import argparse
 import os
 import sys
-
 from collections import OrderedDict
 from os import remove
 from os.path import isfile
@@ -21,6 +20,7 @@ from utils.fim_enums import FIM_exit_codes
 from utils.io import write_geodataframe
 from utils.shared_functions import getDriver
 from utils.shared_variables import FIM_ID
+
 
 pd.set_option("display.max_colwidth", None)
 gpd.options.io_engine = "pyogrio"
@@ -301,7 +301,7 @@ def split_flows(
             # if i > 15:
             #     print("all done")
             #     sys.exit(1)
-                
+
             # print("*****************")
             # print(flows.geometry)
             # sys.exit(1)
@@ -337,7 +337,7 @@ def split_flows(
                     slope = slope_min
                 # print(f"new slope it {slope}")
                 # print(f"len of total slopes is {len(slopes)}")
-                #slopes = slopes + [slope]
+                # slopes = slopes + [slope]
                 slopes.append(slope)
                 # print(f"len of total slopes is {len(slopes)}")
                 # print(f"total slopes it {slopes}")

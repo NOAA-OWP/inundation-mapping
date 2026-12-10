@@ -8,11 +8,11 @@ from multiprocessing import Pool
 import geopandas as gpd
 import pandas as pd
 
-from src_roughness_optimization import update_rating_curve
 from src.utils.shared_functions import setup_file_logger
+from src_roughness_optimization import update_rating_curve
 from tools.tools_shared_functions import filter_usgs_by_acceptance_criteria
 from utils.shared_functions import check_file_age
-from utils.shared_variables import USGS_CALB_TRACE_DIST, DOWNSTREAM_THRESHOLD
+from utils.shared_variables import DOWNSTREAM_THRESHOLD, USGS_CALB_TRACE_DIST
 
 
 '''
@@ -45,13 +45,15 @@ Outputs
                             'nwm_recur_flow_cms', 'nwm_recur', 'layer'
 '''
 
+
 # Unpacks the dictionary in each list items. Only needed as we are using imap and dictionaries
 def _run_update_rating_curve(args):
     return update_rating_curve(**args)
 
 
 def create_usgs_rating_database(
-    usgs_rc_filepath, usgs_sites_filepath, usgs_elev_df, nwm_recurr_filepath, log_dir):
+    usgs_rc_filepath, usgs_sites_filepath, usgs_elev_df, nwm_recurr_filepath, log_dir
+):
     start_time = dt.datetime.now()
     logging.info('Reading USGS rating curve from csv...')
     logging.debug('Processing database for USGS flow/WSE at NWM flow recur intervals...')
@@ -75,9 +77,7 @@ def create_usgs_rating_database(
 
     # read in the aggregate USGS elev table csv
     # start_time = dt.datetime.now()
-    cross_df = usgs_elev_df[
-        ["location_id", "HydroID", "feature_id", "levpa_id", "HUC8", "dem_adj_elevation"]
-    ]
+    cross_df = usgs_elev_df[["location_id", "HydroID", "feature_id", "levpa_id", "HUC8", "dem_adj_elevation"]]
     cross_df = cross_df.rename(
         columns={'dem_adj_elevation': 'hand_datum', 'HydroID': 'hydroid', 'HUC8': 'huc'}
     )
@@ -99,7 +99,7 @@ def create_usgs_rating_database(
         # msg already handed in run_prep
         # logging.warning("[WARNING] All gages were removed after filtering criteria.")
         return pd.DataFrame()
-    
+
     # calculate hand elevation
     usgs_rc_df['hand'] = usgs_rc_df['elevation_navd88_m'] - usgs_rc_df['hand_datum']
     usgs_rc_df = usgs_rc_df[
@@ -212,7 +212,7 @@ def create_usgs_rating_database(
 
     logging.debug("#########")
     logging.debug('-- Total entries per USGS gage location -->')
-    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')    
+    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')
     logging.debug(loc_id_df.to_string())
 
     logging.debug("#########")
@@ -294,7 +294,6 @@ def trace_network(df, start_id):
 
 
 def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
-
     '''
     If one of the child workers in MP returns an "in_errors" as true, then shut
     down the entire code processing. ie) sys.exit(1) will work here as it is outside
@@ -317,7 +316,7 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
             f"Skipping USGS rating curve adjustments."
         )
         return
-    
+
     # Additional arguments for src_roughness_optimization
     source_tag = 'usgs_rating'  # tag to use in source attribute field
     merge_prev_adj = False  # merge in previous SRC adjustment calculations
@@ -333,7 +332,9 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
         # If a branch failed previously, it will not have a hydrotable  and that is ok.
         htable_path = os.path.join(branch_dir, 'hydroTable_' + branch_id + '.csv')
         if not os.path.exists(htable_path):
-            logging.warning(f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed")
+            logging.warning(
+                f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed"
+            )
             continue
 
         # If the hydrotable is there, then the rest of these should be
@@ -359,7 +360,7 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
 
         # Yes, some hucs and branches may not have usgs data
         if usgs_elev.empty:
-            logging.warning(f"WARNING: usgs_elev tables does not have HUC and/or Branch Data. Skipping...")
+            logging.warning("WARNING: usgs_elev tables does not have HUC and/or Branch Data. Skipping...")
             continue
 
         # Calculate updstream/downstream trace ()
@@ -435,17 +436,17 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
 
         logging.debug('Will perform SRC adjustments for huc: ' + str(huc) + ' - branch-id: ' + str(branch_id))
         args = {
-                "fim_directory": branch_dir,
-                "water_edge_median_df": usgs_elev_trace,
-                "htable_path": htable_path,
-                "huc": huc,
-                "branch_id": branch_id,
-                "catchments_poly_path": catchments_poly_path,
-                "debug_outputs_option": is_debug,
-                "source_tag": source_tag,
-                "merge_prev_adj": merge_prev_adj,
-                "down_dist_thresh": DOWNSTREAM_THRESHOLD
-                }
+            "fim_directory": branch_dir,
+            "water_edge_median_df": usgs_elev_trace,
+            "htable_path": htable_path,
+            "huc": huc,
+            "branch_id": branch_id,
+            "catchments_poly_path": catchments_poly_path,
+            "debug_outputs_option": is_debug,
+            "source_tag": source_tag,
+            "merge_prev_adj": merge_prev_adj,
+            "down_dist_thresh": DOWNSTREAM_THRESHOLD,
+        }
         procs_list.append(args)
 
     # multiprocess all available branches
@@ -477,9 +478,7 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
         sys.exit(1)
 
 
-def run_prep(
-    huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath, is_debug, branch_jobs
-):
+def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath, is_debug, branch_jobs):
     # Check input args are valid
     # assert os.path.isdir(run_dir), 'ERROR: could not find the input fim_dir location: ' + str(run_dir)
 
@@ -492,9 +491,9 @@ def run_prep(
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     begin_time = dt.datetime.now()
     # Create log file for processing records
-    log_file_path = setup_file_logger(log_dir, "usgs_rc_src_adjust")
+    setup_file_logger(log_dir, "usgs_rc_src_adjust")
     logging.debug("Start USGS rating curve adj")
-    # print(f"Logs will be saved to {log_file_path}")    
+    # print(f"Logs will be saved to {log_file_path}")
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')
 
@@ -527,7 +526,7 @@ def run_prep(
             )
             logging.warning(warn_msg)
             return
-        
+
         else:
             # Create huc proc_list for multiprocessing and execute the update_rating_curve function
             branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs)
