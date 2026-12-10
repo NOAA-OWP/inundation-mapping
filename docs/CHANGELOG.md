@@ -1,6 +1,15 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## 4.10.____ - 2026-_____ - [PR#1969](https://github.com/NOAA-OWP/inundation-mapping/pull/1969)
+
+Updates the generate NWS LID script so it pulls metadata from the WRDS API if `riverpoint = True` for a site rather than if `forecast site = True`. This will increase the amount of sites that we calibrate rating curves for.
+
+### Changes
+- `data/wrds/generate_nws_lid.py`: Implemented logging into function. Changed metadata download to get sites where `riverpoint = True` (rather than `forecast = True`) and so metadata download happens in small groups of sites rather than all at once.
+- `data/wrds/download_process_wrds.py`: Updated the NWS LID filepath to the new NWS LID generated with this update.
+<br/>
+
 ## 4.10.3.0 - 2026-10-16 - [PR#1959](https://github.com/NOAA-OWP/inundation-mapping/pull/1959)
 Various Pip packages changes include:
 - `Added`: cryptography, notebook, scikit-learn, xgboost 
