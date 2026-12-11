@@ -15,6 +15,14 @@ import pandas as pd
 
 from src.utils.shared_functions import setup_file_logger
 
+#################################
+# TODO: July 4, 2026:  In the event of an exception, the log file will not exist
+# and its details as well.
+# This needs a try/except with printing to log and at least a one liner
+# saying including the word "exception or error", which can be picked up automatically
+# by the rollup to fim_process_huc.sh or process_rerun_calibration_huc.sh
+################################
+
 
 # -------------------------------------------------------
 # Function to use RFC Bathymetry where available over eHydro Data
@@ -52,13 +60,20 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
     """
 
-    logging.debug(f'Calculating eHydro bathymetry rating curve adjustment: {huc}')
+    # logging.debug(f'Calculating eHydro bathymetry rating curve adjustment: {huc}')
 
     # Load wbd and use it as a mask to pull the bathymetry data
     # fim_huc_dir = join(fim_dir, huc)
     wbd8_clp = gpd.read_file(join(huc_dir, 'wbd8_clp.gpkg'), engine="pyogrio", use_arrow=True)
+    
+    if not os.path.isfile(bathy_file_ehydro):
+        raise FileNotFoundError(bathy_file_ehydro)
+
     bathy_data = gpd.read_file(bathy_file_ehydro, mask=wbd8_clp, engine="fiona")
     bathy_data = bathy_data.rename(columns={'ID': 'feature_id'})
+    has_bathy_huc_data = bathy_data.empty
+    if not has_bathy_huc_data:
+        logging.debug("There were no eHydro bathymetry feature_ids for this HUC")
 
     # Get src_full from each branch
     src_all_branches = []
@@ -67,52 +82,27 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         src_full = join(huc_dir, 'branches', str(branch), f'src_full_crosswalked_{branch}.csv')
         if os.path.isfile(src_full):
             src_all_branches.append(src_full)
-
-    # Update src parameters with bathymetric data
-    logging.debug("About to process branch crosswalks for ehydro")
-
-    pd.set_option("display.max_rows", 2000)
-    pd.set_option("display.max_columns", None)
-    pd.set_option("display.width", 200)
+    
+    # pd.set_option("display.max_rows", 2000)
+    # pd.set_option("display.max_columns", None)
+    # pd.set_option("display.width", 200)
 
     src_all_branches.sort()
     for src_branch_crosswalk_path in src_all_branches:
-        branch = re.search(r'branches/(\d{10}|0)/', src_branch_crosswalk_path).group()[9:-1]
-        logging.debug(f'  Branch: {branch} - Update src parameters with bathymetric data')
-
-        print("=====================================")
-        print(src_branch_crosswalk_path)
-
-        # if branch != '7500000062' and branch != '7500000020':
-        #     print("skipping")
-        #     continue
-
         src_df = pd.read_csv(src_branch_crosswalk_path, low_memory=False, engine="pyarrow")
-        if src_df.empty:
-            logging.debug(f'  Branch: {branch} - There were no eHydro bathymetry feature_ids for this branch')
-            src_df['Bathymetry_source'] = [""] * len(src_df)
-            src_df.to_csv(src_branch_crosswalk_path, index=False)
-            logging.debug(f"  Branch: {branch} - {src_branch_crosswalk_path} saved")
-            continue
-
-        # print("+++++++++++++++++++++++")
-        # print(src_df.info())
-        # print(src_df[['HydroID', 'SLOPE', 'missing_xs_area_m2', 'missing_xs_area_m2']].head(5))
-
         if 'Bathymetry_source' in src_df.columns:
-            src_df = src_df.drop(columns=['Bathymetry_source', 'missing_xs_area_m2', 'missing_xs_area_m2'])
-        
+            src_df = src_df.drop(columns='Bathymetry_source')
+        branch = re.search(r'branches/(\d{10}|0)/', src_branch_crosswalk_path).group()[9:-1]
+        logging.debug(f"  Processing bathy ehydro for branch: {branch}")
 
-        # TODO: Dec 2, 2026:  Should we just jump out if none of the feature_id's in the crosswalk are in the
-        # bathy data?  (ie bathy_data.ID (feature_id = crosswalk.feature_id))?
-
-        # Heidi will get back to me.. has a fix
+        if not has_bathy_huc_data:
+            # save it with the new column, used or not
+            src_df.to_csv(src_branch_crosswalk_path, index=False)
+            return
 
         # Merge in missing bathy data and fill Nans
-
-        # we are getting missing_xs_area_m2_x (and y), missing_wet_perimeter_m_x ,
-
         try:
+            # TODO: This throws errors the bulk of the hucs being processed
             src_df = src_df.merge(
                 bathy_data[
                     ['feature_id', 'missing_xs_area_m2', 'missing_wet_perimeter_m', 'Bathymetry_source']
@@ -121,16 +111,11 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
                 how='left',
                 validate='many_to_one',
             )
-            # print("+++ right after merge")
-            # print(src_df.info())
-            # print(src_df.head(5))
-
-
         # If there's more than one survey for a single feature_id in the bathy data:
         # take the ohrfc value first, then the mean of all availabe ehydro values.
         except pd.errors.MergeError:
-            print(f"oops.. merge error for {branch} - 1")
-
+            logging.warning(f"  Branch: {branch} - pd.errors.MergeError exception found."
+                " PS.. do we need to check something to avoid an exception?")
             reconciled_bathy_data = (
                 bathy_data[
                     ['feature_id', 'missing_xs_area_m2', 'missing_wet_perimeter_m', 'Bathymetry_source']
@@ -139,12 +124,6 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
                 .apply(ohrfc_bathy_precedence, include_groups=False)
                 .reset_index(drop=True)
             )
-
-            # TODO: Nov 2026: Added a card for this fix  (1972). Appears every one might fail. not sure
-            print(f"oops.. merge error for {branch} - 2")
-
-            logging.warning(f"  Branch: {branch} - pd.errors.MergeError exception found."
-                           " PS.. do we need to check something to avoid an exception?")
 
             # reconciled_bathy_data = bathy_data.groupby('feature_id')[
             #     ['missing_xs_area_m2', 'missing_wet_perimeter_m']
@@ -158,28 +137,9 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # if ~src_df['Bathymetry_source'].any(axis=None):
         #     log_text += '    No matching feature_ids in this branch\n'
         #     continue
-
-        # Dec 2026: For some reason, three columns are changing from float32 to object.
-
-        # print("++++++ after merge try / except")
-        # print(src_df.info()) 
-        # print(src_df.head(5))
         
-        # missing_xs_area_m2_y and missing_wet_perimeter_m_y are NaN if no matching bathy rec
-        # and if bathy has the rec, which do we want? I assume the bathy rec takes precendence
-        
-        # print("++++++++++++")
-
-        src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0).astype(float)
-        src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0).astype(float)
-
-        # src_df['missing_xs_area_m2'] = pd.to_numeric(
-        #     src_df['missing_xs_area_m2'], errors='coerce').fillna(0.0)
-        # src_df['missing_wet_perimeter_m'] = pd.to_numeric(
-        #     src_df['missing_wet_perimeter_m'], errors='coerce').fillna(0.0)
-
-        # print(src_df.info())
-
+        src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0)
+        src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0)
 
         # Add missing hydraulic geometry into base parameters
         src_df['Volume (m3)'] = src_df['Volume (m3)'] + (
@@ -191,34 +151,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # Recalc discharge with adjusted geometries
         src_df['WettedPerimeter (m)'] = src_df['WettedPerimeter (m)'] + src_df['missing_wet_perimeter_m']
         src_df['WetArea (m2)'] = src_df['WetArea (m2)'] + src_df['missing_xs_area_m2']
-
-        # TEMP until Heidi's fixes come in ???
-        src_df['HydraulicRadius (m)'] = 0.0
-
-        # print("------------")
-        # print(src_df[['Stage', 'HydroID', 'WetArea (m2)', 'WettedPerimeter (m)' ]])
-
-        # print("aborting")
-        # sys.exit(1)
-        # src_df['HydraulicRadius (m)'] = src_df['WetArea (m2)'] / src_df['WettedPerimeter (m)']        
-        # Calculate only if BOTH are not zero; otherwise keep col_1 as is
-        # dry_condition = (src_df['WetArea (m2)'] == 0.0) | (src_df['WettedPerimeter (m)'] == 0.0)
-        # src_df['HydraulicRadius (m)'] = np.where(
-        #     dry_condition, 
-        #     0.0, 
-        #     src_df['WetArea (m2)'] / src_df['WettedPerimeter (m)']
-        # )
-
-        wet_condition = (src_df['WetArea (m2)'] != 0.0) & (src_df['WettedPerimeter (m)'] != 0.0)
-
-        src_df['HydraulicRadius (m)'] = np.divide(
-            src_df['WetArea (m2)'],
-            src_df['WettedPerimeter (m)'],
-            out=np.zeros_like(src_df['WetArea (m2)'], dtype=float),
-            where=wet_condition
-        )
-
-
+        src_df['HydraulicRadius (m)'] = src_df['WetArea (m2)'] / src_df['WettedPerimeter (m)']
         src_df['HydraulicRadius (m)'] = src_df['HydraulicRadius (m)'].fillna(0)
         src_df['Discharge (m3s-1)'] = (
             src_df['WetArea (m2)']
@@ -242,11 +175,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
         # Write src back to file
         # src_df = src_df.drop_duplicates(subset=['HydroID', 'Stage'], keep='first').reset_index(drop=True)
-
-        print("Skipping saving")
-        # src_df.to_csv(src_branch_crosswalk_path, index=False)
-        logging.debug(f"  Branch: {branch} - {src_branch_crosswalk_path} saved after ehydro bathy adjustments")
-
+        src_df.to_csv(src_branch_crosswalk_path, index=False)
 
 # -------------------------------------------------------
 # Adjusting synthetic rating curves using 'AI-based' bathymetry data
@@ -336,7 +265,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
     for src_branch_crosswwalk_path in src_all_branches_path:
         src_name = os.path.basename(src_branch_crosswwalk_path)
         branch = src_name.split(".")[0].split("_")[-1]
-        logging.debug(f"  Branch: {branch} - started processing")
+        logging.debug(f"  Branch: {branch} - started processing for AI")
        # print(src_df.loc[~src_df['Bathymetry_source'].isna()]['Bathymetry_source'])        
         src_df = pd.read_csv(src_branch_crosswwalk_path, low_memory=False, engine="pyarrow")
 
@@ -491,10 +420,8 @@ def apply_src_adjustment_for_bathymetry(huc_dir, huc, strm_order, bathy_file_ehy
         correct_rating_for_ai_based_bathymetry functions parameters.
     """
     try:
-        if os.path.exists(bathy_file_ehydro):
-            correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro)
-        else:
-            logging.info(f'Bathymetry file does not exist for huc: {huc} - {bathy_file_ehydro}')
+        # bathy_file_ehydro previously proven to exist
+        correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro)
 
     except Exception:
         logging.error(f"An error has occurred while applying src bathy adj for huc {huc}")

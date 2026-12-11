@@ -74,7 +74,8 @@ fi
 # echo "error - aborting"
 # exit 1
 
-# ## RUN BATHYMETRY ADJUSTMENT ROUTINE ##
+## RUN BATHYMETRY ADJUSTMENT ROUTINE ##
+## TODO: Dec 2026: Bathy temp disabled until a seperate PR from Heidi comes in via later PR's
 # if [ "$bathymetry_adjust" = "True" ]; then
 #     echo -e "${startDiv}[$(ts)] - Performing Bathymetry Adjustment routine"
 #     # Run bathymetry adjustment routine
