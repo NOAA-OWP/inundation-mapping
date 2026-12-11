@@ -87,7 +87,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         #     print("skipping")
         #     continue
 
-        src_df = pd.read_csv(src_branch_crosswalk_path, low_memory=False)
+        src_df = pd.read_csv(src_branch_crosswalk_path, low_memory=False, engine="pyarrow")
         if src_df.empty:
             logging.debug(f'  Branch: {branch} - There were no eHydro bathymetry feature_ids for this branch')
             src_df['Bathymetry_source'] = [""] * len(src_df)
@@ -338,7 +338,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f"  Branch: {branch} - started processing")
        # print(src_df.loc[~src_df['Bathymetry_source'].isna()]['Bathymetry_source'])        
-        src_df = pd.read_csv(src_branch_crosswwalk_path, low_memory=False)
+        src_df = pd.read_csv(src_branch_crosswwalk_path, low_memory=False, engine="pyarrow")
 
         # Merge in missing ai bathy data and fill Nans
         if 'missing_xs_area_m2' not in src_df.columns:

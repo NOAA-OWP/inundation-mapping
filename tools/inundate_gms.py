@@ -12,10 +12,9 @@ from inundation import NoForecastFound, hydroTableHasOnlyLakes, inundate
 from tqdm import tqdm
 
 from src.utils.shared_functions import FIM_Helpers as fh
-from src.utils.shared_functions import s3_or_local_isfile, s3_or_local_path_exists, use_pandas_3_behavior
+from src.utils.shared_functions import s3_or_local_isfile, s3_or_local_path_exists
 
 
-@use_pandas_3_behavior()
 def Inundate_gms(
     hydrofabric_dir: str,
     forecast: Union[str, pd.DataFrame],
@@ -83,7 +82,8 @@ def Inundate_gms(
 
     # load fim inputs
     hucs_branches = pd.read_csv(
-        os.path.join(hydrofabric_dir, "fim_inputs.csv"), header=None, dtype={0: 'string', 1: 'string'}
+        os.path.join(hydrofabric_dir, "fim_inputs.csv"), header=None, dtype={0: 'string', 1: 'string'},
+        engine="pyarrow"
     )
 
     if hucs is not None:
@@ -176,7 +176,6 @@ def Inundate_gms(
     return output_fileNames_df
 
 
-@use_pandas_3_behavior()
 def __inundate_gms_generator(
     hucs_branches: pd.DataFrame,
     hydrofabric_dir: str,
@@ -272,7 +271,7 @@ def __inundate_gms_generator(
                     "discharge_cms",
                     "LakeID",
                 ]
-                hydro_table_all = pd.read_csv(hydro_table_huc, dtype=dtype, usecols=htable_req_cols)
+                hydro_table_all = pd.read_csv(hydro_table_huc, dtype=dtype, usecols=htable_req_cols, engine="pyarrow")
             else:
                 hydro_table_huc = None
 

@@ -98,6 +98,7 @@ def manual_calibration(huc_dir: str, calibration_file: str):
             calibration_file,
             dtype={'HUC8': str, 'feature_id': int, 'calb_coef_manual': float},
             index_col=False,
+            engine="pyarrow"
         )
 
         if "Unnamed: 0" in manual_calib_df:
@@ -132,7 +133,7 @@ def manual_calibration(huc_dir: str, calibration_file: str):
                         # os.rename(ht_file, htable_file_original)
 
                         # Read the branch hydrotable
-                        df_htable = pd.read_csv(ht_file, dtype=htable_dtypes, index_col=False)
+                        df_htable = pd.read_csv(ht_file, dtype=htable_dtypes, index_col=False, engine="pyarrow")
 
                         # covers a legacy column, now renamed
                         if "postcalb_discharge_cms" in df_htable:

@@ -72,7 +72,7 @@ def variable_mannings_calc(
     try:
         log_text.append(".......................")
 
-        df_src_orig = pd.read_csv(in_src_bankfull_filename, dtype={'feature_id': 'int64'})
+        df_src_orig = pd.read_csv(in_src_bankfull_filename, dtype={'feature_id': 'int64'}, engine="pyarrow")
 
         ## Check that the channel ratio column the user specified exists in the def
         if 'Stage_bankfull' not in df_src_orig.columns:
@@ -177,6 +177,7 @@ def variable_mannings_calc(
         df_htable = pd.read_csv(
             htable_filename,
             dtype={'HUC': str, 'last_updated': object, 'submitter': object, 'obs_source': object},
+            engine="pyarrow"
         )
 
         ## drop the previously modified discharge column to be replaced with updated version
@@ -413,7 +414,7 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
 
     in_error = False
     try:
-        df_mann = pd.read_csv(mann_n_table, dtype={'feature_id': 'int64'})
+        df_mann = pd.read_csv(mann_n_table, dtype={'feature_id': 'int64'}, engine="pyarrow")
         if (
             'channel_n' not in df_mann.columns
             or 'overbank_n' not in df_mann.columns

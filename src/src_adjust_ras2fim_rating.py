@@ -66,7 +66,7 @@ def create_ras2fim_rating_database(
     # Note that we are using flow_cfs not flow_cms (error in raw data)
     col_filter = ["fid_xs", "flow_cfs", "wse_m"]
     ras_rc_df = pd.read_csv(
-        huc_ras_input_file, dtype={'fid_xs': object}, usecols=col_filter, encoding="unicode_escape"
+        huc_ras_input_file, dtype={'fid_xs': object}, usecols=col_filter, encoding="unicode_escape", engine="pyarrow"
     )  # , nrows=30000)
     ras_rc_df = ras_rc_df.rename(columns={'fid_xs': 'location_id'})
     # ras_rc_df['location_id'] = ras_rc_df['feature_id'].astype(object)
@@ -105,7 +105,7 @@ def create_ras2fim_rating_database(
     ras_rc_df['feature_id'] = ras_rc_df['feature_id'].astype(int)
 
     # read in the NWM recurr csv file
-    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int})
+    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int}, engine="pyarrow")
     if "Unnamed: 0" in nwm_recur_df.columns:
         nwm_recur_df = nwm_recur_df.drop(columns=["Unnamed: 0"])
     nwm_recur_df = nwm_recur_df.rename(
@@ -348,7 +348,9 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
 
     logging.debug('Reading RAS2FIM point loc HAND elevation from ras_elev_table csv file...')
     ras_elev_df = pd.read_csv(
-        ras_elev_path, dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object}
+        ras_elev_path,
+        dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object},
+        engine="pyarrow"
     )
 
     if ras_elev_df is None:

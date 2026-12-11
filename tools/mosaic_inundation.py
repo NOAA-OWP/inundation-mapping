@@ -93,7 +93,7 @@ def Mosaic_inundation(
         del map_file
     elif isinstance(map_file, str):
         inundation_maps_df = pd.read_csv(
-            map_file, dtype={unit_attribute_name: 'string', "branchID": 'string'}
+            map_file, dtype={unit_attribute_name: 'string', "branchID": 'string'}, engine="pyarrow"
         )
     else:
         raise TypeError("Pass Pandas Dataframe or file path string to csv for map_file argument")

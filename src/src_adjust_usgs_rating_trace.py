@@ -59,11 +59,11 @@ def create_usgs_rating_database(
     logging.debug('Processing database for USGS flow/WSE at NWM flow recur intervals...')
     col_usgs = ["location_id", "flow", "stage", "elevation_navd88"]
     usgs_rc_df = pd.read_csv(
-        usgs_rc_filepath, dtype={'location_id': object}, usecols=col_usgs
+        usgs_rc_filepath, dtype={'location_id': object}, usecols=col_usgs, engine="pyarrow"
     )  # , nrows=30000)
     logging.debug('Duration (read usgs_rc_csv): {}'.format(dt.datetime.now() - start_time))
 
-    acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': object})
+    acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': object}, engine="pyarrow")
     acceptable_sites_filt = filter_usgs_by_acceptance_criteria(acceptable_sites)
     location_ids_to_keep = acceptable_sites_filt['location_id'].drop_duplicates().tolist()
 
@@ -108,7 +108,7 @@ def create_usgs_rating_database(
     usgs_rc_df['feature_id'] = usgs_rc_df['feature_id'].astype(int)
 
     # read in the NWM recurr csv file
-    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int})
+    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int}, engine="pyarrow")
     if "Unnamed: 0" in nwm_recur_df.columns:
         nwm_recur_df = nwm_recur_df.drop(columns=["Unnamed: 0"])
     nwm_recur_df = nwm_recur_df.rename(
@@ -484,7 +484,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
 
     # usgs_elev_file = os.path.join(branch_dir,'usgs_elev_table.csv')
     # usgs_elev_df = pd.read_csv(
-    #     usgs_elev_file, dtype={'HUC8': object, 'location_id': object, 'feature_id': int}
+    #     usgs_elev_file, dtype={'HUC8': object, 'location_id': object, 'feature_id': int}, engine="pyarrow"
     # )
     huc = os.path.basename(os.path.normpath(huc_dir))
 
@@ -506,7 +506,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
 
     logging.debug('Reading USGS gage HAND elevation from usgs_elev_table.csv file...')
     usgs_elev_df = pd.read_csv(
-        os.path.join(huc_dir, csv_name), dtype={'location_id': object, 'levpa_id': object}
+        os.path.join(huc_dir, csv_name), dtype={'location_id': object, 'levpa_id': object}, engine="pyarrow"
     )
 
     if usgs_elev_df.empty:

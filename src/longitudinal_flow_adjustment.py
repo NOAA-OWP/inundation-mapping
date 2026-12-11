@@ -311,7 +311,7 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
         catchment_gdf = catchment_gdf0.drop_duplicates(subset=['HydroID'], keep='first')
         lakeID_df = catchment_gdf[['HydroID', 'LakeID']].drop_duplicates(subset=['HydroID'])
         # Read src tables
-        src_df = pd.read_csv(src_all_branches_path[isrc], low_memory=False)
+        src_df = pd.read_csv(src_all_branches_path[isrc], low_memory=False, engine="pyarrow")
 
         # TODO: Nov 2026: Research: Why are we merging a two column df to the original?
         # For now.. we will keep the incoming lakeid column and drop the other.

@@ -53,7 +53,7 @@ def src_bankfull_lookup(
     log_text.append(f"Adjusting Bankful for {huc} - branch id: {str(branch_id)}")
 
     try:
-        df_src = pd.read_csv(src_orig_full_filename, dtype={'HydroID': int, 'feature_id': int})
+        df_src = pd.read_csv(src_orig_full_filename, dtype={'HydroID': int, 'feature_id': int}, engine="pyarrow")
         if 'bankfull_flow' in df_src.columns:
             log_text.append(
                 'WARNING: HUC: '
@@ -345,7 +345,7 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
 
     mp_error = False
     try:
-        df_bflows = pd.read_csv(bankfull_flow_filepath, dtype={'feature_id': int})
+        df_bflows = pd.read_csv(bankfull_flow_filepath, dtype={'feature_id': int}, engine="pyarrow")
 
         # get hucnumber
         huc = os.path.basename(os.path.normpath(huc_dir))

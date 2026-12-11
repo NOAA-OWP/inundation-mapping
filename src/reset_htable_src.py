@@ -19,9 +19,9 @@ def process_branch(sub_branch_path, branch, huc_id):
         return
 
     # Load input files
-    input_src_base = pd.read_csv(src_base_file, dtype={'CatchId': str})
-    input_src_full = pd.read_csv(src_full_file)
-    input_hydro_table = pd.read_csv(hydro_table_file, dtype={'HydroID': str})
+    input_src_base = pd.read_csv(src_base_file, dtype={'CatchId': str}, engine="pyarrow")
+    input_src_full = pd.read_csv(src_full_file, engine="pyarrow")
+    input_hydro_table = pd.read_csv(hydro_table_file, dtype={'HydroID': str}, engine="pyarrow")
 
     # Clean column headers of any leading/trailing whitespace.
     input_src_base.columns = input_src_base.columns.str.strip()
@@ -77,7 +77,7 @@ def process_branch(sub_branch_path, branch, huc_id):
 
     # Apply Small Segment Adjustments
     if os.path.exists(small_segments_file):
-        sml_segs = pd.read_csv(small_segments_file, dtype=str)
+        sml_segs = pd.read_csv(small_segments_file, dtype=str, engine="pyarrow")
         if not sml_segs.empty:
             if huc_id.startswith('19'):  # Alaska
                 print("Update rating curves for short reaches in Alaska.")

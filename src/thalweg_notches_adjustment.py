@@ -155,7 +155,7 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f'Adjusting Thalweg Notches in SRC for HUC {huc} Branch: {branch}')
 
-        src_df = pd.read_csv(src_file_path, low_memory=False)
+        src_df = pd.read_csv(src_file_path, low_memory=False, engine="pyarrow")
 
         src_df1 = src_df.copy()
         prethalweg_discharge = src_df1['Discharge (m3s-1)']
@@ -224,7 +224,7 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
         # log_text += f'Adjusting Thalweg Notches in hydroTable for HUC {huc} Branch {branch}'
 
         # ht_branch_path = join(fim_huc_dir, 'branches', str(branch), f'hydroTable_{branch}.csv')
-        # ht_df = pd.read_csv(ht_branch_path, low_memory=False)
+        # ht_df = pd.read_csv(ht_branch_path, low_memory=False, engine="pyarrow")
         # ht_df = ht_df.drop_duplicates(subset=['HydroID', 'stage'], keep='first').reset_index(drop=True)
         # ht_df[cols_int] = ht_df[cols_int].astype(int)
 

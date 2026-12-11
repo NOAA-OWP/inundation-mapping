@@ -8,8 +8,6 @@ import sys
 import numpy as np
 import pandas as pd
 
-from src.utils.io import calculate_gdal_cache_mb
-
 
 # NOTE: Dec 2026: mpiexec cores managed at an enviro stage as value of 1. This avoids accidental CPU overclocking.
 def run_cmd_streamed(cmd: list[str], env: dict[str, str], do_return_std_out=False):
@@ -347,7 +345,7 @@ def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_pat
         }
         # ++++ Note: While our original column was incorrectly named "LENGTHKM", it was really in meters
         #  even in our pre TauDEM 5.5 code.
-        hydro_df = pd.read_csv(table_path)
+        hydro_df = pd.read_csv(table_path, engine="pyarrow")
 
         # For reasons unknown, when TauDEM makes the src_base_{branchid}.csv  (table_path), it is having a bit of trouble
         # with the column headers. The first column 'ID' is fine but all of the rest of the column headers names have a space

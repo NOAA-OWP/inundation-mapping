@@ -106,8 +106,8 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
     ht_0_path = join(huc_dir, 'branches', str(0), 'hydroTable_0.csv')
 
     if os.path.isfile(src_full_0) and os.path.isfile(ht_0_path):
-        src_0_df = pd.read_csv(src_full_0, low_memory=False)
-        ht_0_df = pd.read_csv(ht_0_path, low_memory=False)
+        src_0_df = pd.read_csv(src_full_0, low_memory=False, engine="pyarrow")
+        ht_0_df = pd.read_csv(ht_0_path, low_memory=False, engine="pyarrow")
 
         src_0_df['Bathymetry_source'] = src_0_df['Bathymetry_source'].astype('object')
         src_0_df.loc[src_0_df['Bathymetry_source'] == str(0), 'Bathymetry_source'] = 'No Bathymetry Applied'
@@ -152,7 +152,7 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f'Adjusting Nonmonotonic SRC for HUC {huc} Branch: {branch}')
 
-        src_df = pd.read_csv(src_crosswalk_path, low_memory=False)
+        src_df = pd.read_csv(src_crosswalk_path, low_memory=False, engine="pyarrow")
 
         # Calculating bankfull stage
         # src_df2 = src_bankfull_lookup(src_df, bankfull_flows_file)
@@ -223,7 +223,7 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
         logging.debug(f'Adjusting Nonmonotonic hydroTable for HUC {huc} Branch {branch}')
 
         ht_branch_path = join(huc_dir, 'branches', str(branch), f'hydroTable_{branch}.csv')
-        ht_df = pd.read_csv(ht_branch_path, low_memory=False)
+        ht_df = pd.read_csv(ht_branch_path, low_memory=False, engine="pyarrow")
         ht_df = ht_df.drop_duplicates(subset=['HydroID', 'stage'], keep='first').reset_index(drop=True)
         ht_df[cols_int] = ht_df[cols_int].astype(int)
 

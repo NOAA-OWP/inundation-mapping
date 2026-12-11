@@ -274,7 +274,7 @@ def create_master_metrics_csv(
 
     # If previous metrics are provided: read in previously compiled metrics and join to calcaulated metrics
     if prev_metrics_csv is not None:
-        prev_metrics_df = pd.read_csv(prev_metrics_csv)
+        prev_metrics_df = pd.read_csv(prev_metrics_csv, engine="pyarrow")
 
         # Put calculated metrics into a dataframe and set the headers
         df_to_write_calc = pd.DataFrame(list_to_write)
