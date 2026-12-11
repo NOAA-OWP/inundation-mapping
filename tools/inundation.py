@@ -497,7 +497,8 @@ def __make_windows_generator(
                     pass
                 else:
                     print("invalid mask type. Options are 'huc' or 'filter'")
-            except ValueError:  # shape doesn't overlap raster
+            except ValueError as ve:  # shape doesn't overlap raster
+                print(f"Value Error in __make_windows_generator [{huc}]: {ve}")
                 continue  # skip to next HUC
 
             hucCode = huc['properties'][hucColName]
@@ -631,6 +632,7 @@ def __subset_hydroTable_to_forecast(
                 },
                 low_memory=False,
                 usecols=htable_req_cols,
+                engine="pyarrow"
             )
         elif file_ext == "feather":
             hydroTable = pd.read_feather(hydroTable, columns=htable_req_cols)
@@ -652,9 +654,10 @@ def __subset_hydroTable_to_forecast(
 
     if isinstance(forecast, str):
         try:
-            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float})
+            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float}, engine="pyarrow")
             forecast = forecast.set_index('feature_id')
         except UnicodeDecodeError:
+            print(f"UnicodeDecodeError [{forecast}]")
             forecast = read_nwm_forecast_file(forecast)
 
     elif isinstance(forecast, pd.DataFrame):
@@ -664,7 +667,7 @@ def __subset_hydroTable_to_forecast(
 
     if not hydroTable.empty:
         if isinstance(forecast, str):
-            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float})
+            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float}, engine="pyarrow")
             forecast = forecast.set_index('feature_id')
         elif isinstance(forecast, pd.DataFrame):
             pass  # consider checking for dtypes, indices, and columns
@@ -679,12 +682,14 @@ def __subset_hydroTable_to_forecast(
                         with open(subset_hucs[0]) as fh:
                             subset_hucs = fh.read().splitlines()
                     except FileNotFoundError:
+                        print(f"FileNotFoundError (if isinstance(subset_hucs, list)) [{subset_hucs[0]}]")
                         pass
             elif isinstance(subset_hucs, str):
                 try:
                     with open(subset_hucs) as fh:
                         subset_hucs = fh.read().splitlines()
                 except FileNotFoundError:
+                    print(f"FileNotFoundError (elif isinstance(subset_hucs, str)) [{subset_hucs}]")
                     subset_hucs = [subset_hucs]
 
             mask = hydroTable.index.get_level_values("HUC").str.startswith(tuple(subset_hucs))
@@ -785,7 +790,13 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
         Output filepath for subset synthetic rating curve
 
     """
-    src_df = pd.DataFrame.from_dict(catchmentStagesDict, orient='index')
+    # Stops the new Pandas4Warning: Constructing a DataFrame from a list of sequences
+    # with mismatched lengths is deprecated
+    # src_df = pd.DataFrame.from_dict(catchmentStagesDict, orient='index')
+    max_len = max((len(v) for v in catchmentStagesDict.values()), default=0)
+    padded_dict = {k: list(v) + [np.nan] * (max_len - len(v)) for k, v in catchmentStagesDict.items()}
+    src_df = pd.DataFrame.from_dict(padded_dict, orient='index')
+
     src_df = src_df.reset_index()
     src_df.columns = ['HydroID', 'stage_inund']
     htable_req_cols = ['HUC', 'feature_id', 'HydroID', 'stage', 'discharge_cms', 'LakeID']
@@ -800,6 +811,7 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
             'obs_source': object,
         },
         usecols=htable_req_cols,
+        engine="pyarrow"
     )
     df_htable = df_htable.merge(src_df, how='left', on='HydroID')
     df_htable['find_match'] = (df_htable['stage'] - df_htable['stage_inund']).abs()

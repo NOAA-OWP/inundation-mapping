@@ -22,16 +22,12 @@ from shapely.geometry.multipolygon import MultiPolygon
 from shapely.geometry.polygon import Polygon
 from tqdm import tqdm
 
-from utils.io import write_geodataframe
-from utils.shared_functions import FIM_Helpers as fh
-from utils.shared_variables import elev_raster_ndv
+from src.utils.io import write_geodataframe
+from src.utils.shared_functions import FIM_Helpers as fh
+from src.utils.shared_variables import elev_raster_ndv
 
 
 gpd.options.io_engine = "pyogrio"
-
-
-# Set rasterio logger to only show errors, not warnings
-logging.getLogger('rasterio').setLevel(logging.ERROR)
 
 
 def Mosaic_inundation(
@@ -97,7 +93,7 @@ def Mosaic_inundation(
         del map_file
     elif isinstance(map_file, str):
         inundation_maps_df = pd.read_csv(
-            map_file, dtype={unit_attribute_name: 'string', "branchID": 'string'}
+            map_file, dtype={unit_attribute_name: 'string', "branchID": 'string'}, engine="pyarrow"
         )
     else:
         raise TypeError("Pass Pandas Dataframe or file path string to csv for map_file argument")
@@ -129,6 +125,7 @@ def Mosaic_inundation(
         try:
             inundation_maps_list = inundation_maps_df.loc[ag, mosaic_attribute].tolist()
         except AttributeError:
+            print(f"AttributeError (Mosaic_inundation - for ag in TQDM): [{ag}]")
             inundation_maps_list = [inundation_maps_df.loc[ag, mosaic_attribute]]
 
         # Some processes may have already added the ag value (if it is a huc) to

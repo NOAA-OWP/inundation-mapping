@@ -19,7 +19,7 @@ def Subset_catch_list(
         print("Loading files ....")
 
     # loading files
-    catch_list = pd.read_csv(catch_list, sep=" ", header=None, skiprows=1)
+    catch_list = pd.read_csv(catch_list, sep=" ", header=None, skiprows=1, engine="pyarrow")
     catch_list = catch_list.rename(columns={0: "HydroID", 1: "slopes", 2: "lengthKM", 3: "areasqkm"})
     stream_network = StreamNetwork.from_file_fim(stream_network, branch_id_attribute=branch_id_attribute)
     stream_network = StreamNetwork(

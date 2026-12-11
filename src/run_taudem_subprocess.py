@@ -1,68 +1,71 @@
 #!/usr/bin/env python3
 import argparse
+import os
+import signal
 import subprocess
 import sys
 
+import numpy as np
+import pandas as pd
 
-def run_d8flowdir(ncores, taudem_dir, fel_path, p_path=None, sd8_path=None):
+
+# NOTE: Dec 2026: mpiexec cores managed at an enviro stage as value of 1. This avoids accidental CPU overclocking.
+def run_cmd_streamed(cmd: list[str], env: dict[str, str], do_return_std_out=False):
+    """Run a command and process combined stdout/stderr line by line without pipe deadlocks.
+    Returns:
+        - a list of strings. It will always include errors, but if do_return_std_out, then it also
+          returns the stdout value.
     """
-    Executes TauDEM d8flowdir, intercepting and formatting output streams.
-    Throws an error if the underlying process fails.
-    """
+    rtn_output = []
 
-    try:
-        # Check that at least one output is requested (-p or -sd8)
-        if not p_path and not sd8_path:
-            raise Exception(
-                "CRITICAL ERROR: You must provide at least one output path (-p or -sd8).", file=sys.stderr
-            )
+    # if do_return_std_out is True, then we capture the stdOut and strErr and return them
+    # as a list of strings.
+    # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
+    # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
+    with subprocess.Popen(
+        cmd,
+        env=env,
+        stdout=subprocess.PIPE if do_return_std_out else subprocess.DEVNULL,
+        # stdout=subprocess.DEVNULL,
+        # stderr=subprocess.PIPE,
+        stderr=subprocess.STDOUT if do_return_std_out else subprocess.PIPE,
+        text=True,
+        bufsize=1,
+        start_new_session=True,
+    ) as proc:
 
-            sys.exit(1)
+        try:
+            # We will always get either one or the other back
+            rtn_stdout, rtn_stderr = proc.communicate()
 
-        # Construct the base command dynamically
-        cmd = ["mpiexec", "-n", str(ncores), f"{taudem_dir}/d8flowdir", "-fel", fel_path]
-
-        # Add optional arguments
-        if p_path:
-            cmd.extend(["-p", p_path])
-        if sd8_path:
-            cmd.extend(["-sd8", sd8_path])
-
-        # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
-        process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-        )
-
-        # Read the output line by line as it is generated
-        for line in process.stdout:
-
-            # Drop the specific GDAL ERROR 6 message entirely
-            if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
-                continue
-
-            # Reformat the warnings specifically based on which file is missing
-            elif "no output sd8 file specified" in line:
-                print("INFO: TauDEM d8flowdir running without optional sd8 slope output.")
-            elif "no output p file specified" in line:
-                print("INFO: TauDEM d8flowdir running without optional p flow direction output.")
-
-            # Print everything else normally (errors, standard output, etc.)
+            if do_return_std_out:
+                # stderr and stdout are both merged into rtn_stdout by default (subprocess.STDOUT)
+                if proc.returncode != 0:
+                    raise RuntimeError(
+                        f"TauDEM d8flowdir failed with exit code {proc.returncode}."
+                        f"Details: {rtn_stdout.strip()}"
+                    )
+                else:
+                    rtn_output = rtn_stdout.splitlines()
             else:
-                # Use end="" because the line already has a newline character from the stream
-                print(line, end="")
+                # We throw an error with stderr output, but only if there is an error
+                # otherwise we drop it
+                if proc.returncode != 0:
+                    raise RuntimeError(
+                        f"TauDEM d8flowdir failed with exit code {proc.returncode}."
+                        f" Details: {rtn_stderr.strip()}"
+                    )
 
-        # Wait for the process to fully complete and grab the exit code
-        process.wait()
+        except BaseException:
+            # Kill mpiexec and all child ranks cleanly on error or Ctrl+C
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            raise
 
-        # Enforce strict exit code checking. If it failed, raise an exception.
-        if process.returncode != 0:
-            raise RuntimeError(f"TauDEM d8flowdir failed with exit code {process.returncode}")
-
-    except Exception as e:
-        # Ensure the exception is printed to standard error for downstream catch
-        print(f"\nERROR: {e}", file=sys.stderr)
-        sys.exit(1)
+    return rtn_output
 
 
 def run_flowdircond(taudem_dir, p_path, z_path, zfdc_path):
@@ -77,34 +80,45 @@ def run_flowdircond(taudem_dir, p_path, z_path, zfdc_path):
         zfdc_path: Output conditioned DEM file path
     """
 
-    # Construct the command
-    cmd = [f"{taudem_dir}/flowdircond", "-p", p_path, "-z", z_path, "-zfdc", zfdc_path]
-
     try:
+        err_details = ""
+
+        # Construct the command
+        cmd = [
+            "mpiexec",
+            "-n",
+            "1",
+            f"{taudem_dir}/flowdircond",
+            "-p",
+            p_path,
+            "-z",
+            z_path,
+            "-zfdc",
+            zfdc_path,
+        ]
+
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
-        process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-        )
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
 
-        # Read the output line by line as it is generated
-        for line in process.stdout:
+            # Read the output line by line as it is generated
+            for line in process.stdout:
 
-            # Drop the specific GDAL ERROR 6 message entirely
-            if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
-                continue
-
-            # Print everything else normally (errors, standard output, etc.)
-            else:
-                # Use end="" because the line already has a newline character from the stream
-                print(line, end="")
-
-        # Wait for the process to fully complete and grab the exit code
-        process.wait()
+                # Drop the specific GDAL ERROR 6 message entirely
+                if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
+                    continue
+                elif "ERROR:":
+                    err_details += line
+                    continue  # there can be more than one error
+                # Print everything else normally (errors, standard output, etc.)
+                else:
+                    # Use end="" because the line already has a newline character from the stream
+                    print(line, end="")
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM flowdircond failed with exit code {process.returncode}")
+            raise RuntimeError(
+                f"TauDEM flowdircond failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -134,6 +148,9 @@ def run_streamnet(
 
     # Construct the command
     cmd = [
+        "mpiexec",
+        "-n",
+        "1",
         f"{taudem_dir}/streamnet",
         "-p",
         p_path,
@@ -156,30 +173,29 @@ def run_streamnet(
     ]
 
     try:
+        err_details = ""
+
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
-        process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-        )
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
+            # Read the output line by line as it is generated
+            for line in process.stdout:
 
-        # Read the output line by line as it is generated
-        for line in process.stdout:
-
-            # Drop the specific GDAL ERROR 6 message entirely
-            if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
-                continue
-
-            # Print everything else normally (errors, standard output, etc.)
-            else:
-                # Use end="" because the line already has a newline character from the stream
-                print(line, end="")
-
-        # Wait for the process to fully complete and grab the exit code
-        process.wait()
+                # Drop the specific GDAL ERROR 6 message entirely
+                if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
+                    continue
+                elif "ERROR:":
+                    err_details += line
+                    continue  # there can be more than one error
+                # Print everything else normally (errors, standard output, etc.)
+                else:
+                    # Use end="" because the line already has a newline character from the stream
+                    print(line, end="")
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM streamnet failed with exit code {process.returncode}")
+            raise RuntimeError(
+                f"TauDEM streamnet failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -187,13 +203,12 @@ def run_streamnet(
         sys.exit(1)
 
 
-def run_gagewatershed(ncores, taudem_dir, p_path, gw_path, o_path, id_path):
+def run_gagewatershed(taudem_dir, p_path, gw_path, o_path, id_path):
     """
     Executes TauDEM gagewatershed, intercepting and filtering error streams.
     Ignores benign GDAL AddBand() errors and throws an error if the process fails.
 
     Args:
-        ncores: Number of MPI cores to use
         taudem_dir: Path to TauDEM binaries
         p_path: Input flow direction file path
         gw_path: Output gage watershed file path
@@ -201,11 +216,11 @@ def run_gagewatershed(ncores, taudem_dir, p_path, gw_path, o_path, id_path):
         id_path: Input ID file path
     """
 
-    # Construct the command with MPI
+    # Construct the command
     cmd = [
         "mpiexec",
         "-n",
-        str(ncores),
+        "1",
         f"{taudem_dir}/gagewatershed",
         "-p",
         p_path,
@@ -218,30 +233,29 @@ def run_gagewatershed(ncores, taudem_dir, p_path, gw_path, o_path, id_path):
     ]
 
     try:
+        err_details = ""
+
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
-        process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-        )
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
+            # Read the output line by line as it is generated
+            for line in process.stdout:
 
-        # Read the output line by line as it is generated
-        for line in process.stdout:
-
-            # Drop the specific GDAL ERROR 6 message entirely
-            if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
-                continue
-
-            # Print everything else normally (errors, standard output, etc.)
-            else:
-                # Use end="" because the line already has a newline character from the stream
-                print(line, end="")
-
-        # Wait for the process to fully complete and grab the exit code
-        process.wait()
+                # Drop the specific GDAL ERROR 6 message entirely
+                if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
+                    continue
+                elif "ERROR:":
+                    err_details += line
+                    continue  # there can be more than one error
+                # Print everything else normally (errors, standard output, etc.)
+                else:
+                    # Use end="" because the line already has a newline character from the stream
+                    print(line, end="")
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM gagewatershed failed with exit code {process.returncode}")
+            raise RuntimeError(
+                f"TauDEM gagewatershed failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -266,6 +280,9 @@ def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_pat
 
     # Construct the command
     cmd = [
+        "mpiexec",
+        "-n",
+        "1",
         f"{taudem_dir}/catchhydrogeo",
         "-hand",
         hand_path,
@@ -282,30 +299,66 @@ def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_pat
     ]
 
     try:
+        err_details = ""
+
         # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
-        process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-        )
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
 
-        # Read the output line by line as it is generated
-        for line in process.stdout:
+            # Run the process and capture the streams, it will wait for it.
+            # stdout, stderr = process.communicate()
 
-            # Drop the specific GDAL ERROR 6 message entirely
-            if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
-                continue
-
-            # Print everything else normally (errors, standard output, etc.)
-            else:
-                # Use end="" because the line already has a newline character from the stream
-                print(line, end="")
-
-        # Wait for the process to fully complete and grab the exit code
-        process.wait()
+            # Read the output line by line as it is generated
+            for line in process.stdout:
+                # Drop the specific GDAL ERROR 6 message entirely
+                if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
+                    continue
+                elif "ERROR:":
+                    err_details += line
+                    continue  # there can be more than one error
+                # Print everything else normally (errors, standard output, etc.)
+                else:
+                    # Use end="" because the line already has a newline character from the stream
+                    print(line, end="")
 
         # Enforce strict exit code checking. If it failed, raise an exception.
         if process.returncode != 0:
-            raise RuntimeError(f"TauDEM catchhydrogeo failed with exit code {process.returncode}")
+            raise RuntimeError(
+                f"TauDEM catchhydrogeo failed with exit code {process.returncode}." f" Details: {err_details}"
+            )
+
+        # ++++++++++++++++++++++++++++++++
+        # Oct 2026,
+        # After talking to Carson, we thought it would be better to adjust things here for now.
+
+        # With the new TauDEM 5.5, it also completely changed column names.
+        # As we have so many downstream that is affected, just load only the columns we need
+        # and change the column names.
+        col_mapping = {
+            'Id': 'CatchId',
+            'Stage_m': 'Stage',
+            'ReachWetArea_m2': 'SurfaceArea (m2)',
+            'ReachBedArea_m2': 'BedArea (m2)',
+            'ReachVolume_m3': 'Volume (m3)',
+            'ReachSlope': 'SLOPE',
+            'ReachLength_m': 'LENGTHKM',
+            'CatchArea_m2': 'AREASQKM',
+        }
+        # ++++ Note: While our original column was incorrectly named "LENGTHKM", it was really in meters
+        #  even in our pre TauDEM 5.5 code.
+        hydro_df = pd.read_csv(table_path, engine="pyarrow")
+
+        # For reasons unknown, when TauDEM makes the src_base_{branchid}.csv  (table_path), it is having a bit of trouble
+        # with the column headers. The first column 'ID' is fine but all of the rest of the column headers names have a space
+        # in front of them. ie) ' Stage_m' instead of `Stage_m` and ` ReachSlope`, instead of `ReachSlope.`
+        # We will load the file back up, strip the header names and resave.
+        # Strip spaces first, then rename if it matches your dictionary
+        hydro_df = hydro_df.rename(columns=lambda x: col_mapping.get(x.strip(), x.strip()))
+
+        hydro_df['AREASQKM'] = np.where(
+            hydro_df['AREASQKM'] != 0, hydro_df['AREASQKM'] / 1000000, hydro_df['AREASQKM']
+        )
+
+        hydro_df.to_csv(table_path, index=False)
 
     except Exception as e:
         # Ensure the exception is printed to standard error for downstream catch
@@ -327,7 +380,6 @@ def main():
 
     # d8flowdir subcommand
     d8_parser = subparsers.add_parser("d8flowdir", help="Run TauDEM d8flowdir")
-    d8_parser.add_argument("-n", "--ncores", type=int, required=True, help="Number of MPI cores to use")
     d8_parser.add_argument("-t", "--taudem_dir", type=str, required=True, help="Path to TauDEM binaries")
     d8_parser.add_argument("-fel", "--fel_path", type=str, required=True, help="Input filled DEM path")
     d8_parser.add_argument("-p", "--p_path", type=str, required=False, help="Output flow direction path")
@@ -369,7 +421,6 @@ def main():
 
     # gagewatershed subcommand
     gw_parser = subparsers.add_parser("gagewatershed", help="Run TauDEM gagewatershed")
-    gw_parser.add_argument("-n", "--ncores", type=int, required=True, help="Number of MPI cores to use")
     gw_parser.add_argument("-t", "--taudem_dir", type=str, required=True, help="Path to TauDEM binaries")
     gw_parser.add_argument("-p", "--p_path", type=str, required=True, help="Input flow direction file path")
     gw_parser.add_argument(
@@ -396,9 +447,7 @@ def main():
 
     args = parser.parse_args()
 
-    if args.command == "d8flowdir":
-        run_d8flowdir(args.ncores, args.taudem_dir, args.fel_path, args.p_path, args.sd8_path)
-    elif args.command == "flowdircond":
+    if args.command == "flowdircond":
         run_flowdircond(args.taudem_dir, args.p_path, args.z_path, args.zfdc_path)
     elif args.command == "streamnet":
         run_streamnet(
@@ -414,7 +463,7 @@ def main():
             args.net_path,
         )
     elif args.command == "gagewatershed":
-        run_gagewatershed(args.ncores, args.taudem_dir, args.p_path, args.gw_path, args.o_path, args.id_path)
+        run_gagewatershed(args.taudem_dir, args.p_path, args.gw_path, args.o_path, args.id_path)
     elif args.command == "catchhydrogeo":
         run_catchhydrogeo(
             args.taudem_dir,

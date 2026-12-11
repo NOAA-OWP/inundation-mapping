@@ -35,26 +35,13 @@ _LOGGER_REGISTRY = {}
 gp.options.io_engine = "pyogrio"
 
 
-@contextmanager
-def use_pandas_3_behavior():
-    """Enable pandas 3.0 behavior temporarily.
-    1. Enable Copy-on-Write behavior for improved memory management.
-    2. Use PyArrow strings for better performance/memory usage.
-    3. Disable silent downcasting with fillna, replace, and clip.
-    """
-    with pd.option_context(
-        "mode.copy_on_write", True, "future.infer_string", True, "future.no_silent_downcasting", True
-    ):
-        yield
-
 
 # #################################
 # log file tools
 
-
 # This one is a standard Python logger, NOT MEANT for multi-proc
 # def setup_file_logger(log_file_path):
-def setup_file_logger(log_file_dir, log_file_name_prefix):
+def setup_file_logger(log_file_dir, log_file_name_prefix, logger_name=""):
     """
 
     This creates a file name for you. I will take the log_file_name_prefix, then append a dt, then extension
@@ -82,8 +69,25 @@ def setup_file_logger(log_file_dir, log_file_name_prefix):
     Note: The file is created automatically and if no actual errors are found, that file will be empty.
 
     In the end, the error log file is not removed if it is empty, just watch its file size.
+    or call the function:  cleanup_log_error_warnings_files to remove the warning and errors files if they
+    are empty.
+
+        ie) auto creates:
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842.log
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842-warnings.log
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842-errors.log
+
+
+    LOGGING LEVELS:
+        debug = goes to file only
+        info = screen and basic log file
+        warning = screen and basic log file AND an addition "warnings" file to help it stand out.
+        error = screen and basic log file AND an addition "error" file to help it stand out.
+        critical = same as error. Note. generally used to mean abort, versus log error and continue
 
     Returns the name/path of the new log file.
+    IMPORTANT: Extensive use of logging, can degrade performance a little.
+
     """
 
     if not log_file_dir:
@@ -106,15 +110,23 @@ def setup_file_logger(log_file_dir, log_file_name_prefix):
 
     # we will assume the parent folder already exists
     os.makedirs(log_file_dir, exist_ok=True, mode=permissions_code)
-    print(f"Logs saved to: {log_file_path}")
+    # print(f"Logs saved to: {log_file_path}")
 
     # even though we used os.makedirs, it does not mean it had permission to make the dir
     # the mode is for permissions of the folder once is created.
     if not os.path.isdir(log_file_dir):
         raise Exception("This script likely does have permission to add a log folder")
 
-    logger = logging.getLogger()
-    logger.setLevel(logging.INFO)
+    if logger_name == "":
+        logger = logging.getLogger()
+    else:
+        # Note: if you are alling this function inside a function that is a child worker
+        # of a ProcessPool, you must give it a unique name or it will hold memory pointers
+        # via loggin
+        logger = logging.getLogger(logger_name)
+
+    # !!!!! DEBUG LEVEL goes to log files only and not screen
+    logger.setLevel(logging.DEBUG)
     # logger.propagate = False # Prevent propagation to the root logger
 
     # basic screen handler
@@ -159,7 +171,7 @@ def setup_file_logger(log_file_dir, log_file_name_prefix):
     # .log file will get: INFO, WARNING, ERROR, CRITICAL
     # -warnings.log file will get: WARNING (but not ERROR or CRITICAL)
     # -errors.log file will get: ERROR and CRITICAL
-    # DEBUG will not end up in any of them
+    # DEBUG will go to log file only
 
     return log_file_path
 
@@ -188,8 +200,22 @@ def setup_mp_file_logger(log_file_path: str, logger_name: str, level=logging.DEB
     This helps bring out errors, especially in tools that allow for a task to fail but continue on.
     Note: The file is created automatically and if no actual errors are found, that file will be empty.
 
-    For now.. it can leave empty error files when all is said and done and that is fine. Just watch
-    It's file size.
+    In the end, the error log file is not removed if it is empty, just watch its file size.
+    or call the function:  cleanup_log_error_warnings_files to remove the warning and errors files if they
+    are empty.
+
+        ie) auto creates:
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842.log
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842-warnings.log
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842-errors.log
+
+    LOGGING LEVELS:
+        debug = goes to file only
+        info = screen and basic log file
+        warning = screen and basic log file AND an addition "warnings" file to help it stand out.
+        error = screen and basic log file AND an addition "error" file to help it stand out.
+        critical = same as error. Note. generally used to mean abort, versus log error and continue
+
 
     """
 
@@ -247,7 +273,11 @@ def setup_mp_file_logger(log_file_path: str, logger_name: str, level=logging.DEB
         warning_file_handler = logging.FileHandler(warning_file_name)
         warning_file_handler.setLevel(logging.WARNING)
         warning_file_handler.setFormatter(formatter)
+        # Filter to exclude ERROR and CRITICAL from warnings file
+        warning_file_handler.addFilter(lambda record: record.levelno < logging.ERROR)
         logger.addHandler(warning_file_handler)
+        os.chmod(warning_file_name, mode=permissions_code)
+
         os.chmod(warning_file_name, mode=permissions_code)
 
         file_handler = logging.FileHandler(log_file_path)
@@ -333,6 +363,24 @@ def rollup_log_files(src_file, trg_file, remove_old_src_file=True):
 
     return True
 
+# Many scripts now use the logging functions above. Naturally, those create log files
+# but our loggers also create a "warning" and "error" files, which duplicate some log messages
+# that are warning type into a warning file and errors/criticals into an error type.
+# But, if a script ends up with no error files or warning files, we are left with a bunch of empty
+# warnings and error files. This removes them if they are empty.
+def cleanup_log_error_warnings_files(log_file_dir, log_file_name_prefix):
+
+    '''
+    Processing: Using the log file dir, and the log_prefix, search out is related "warnings" and "errors"
+    files and remove them if they are not empty.
+    
+    ie) setup_file_logger("/ouputs/mylogs", "pull_osm_bridges")
+        The log name becomes "/outputs/mylogs/pull_osm_bridges_20250925_1842.log"
+        It also creates two more files:
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842-warnings.log
+            - /outputs/mylogs/pull_osm_bridges_20250925_1842-errors.log
+
+    '''
 
 # #################################
 # Multi proc tools

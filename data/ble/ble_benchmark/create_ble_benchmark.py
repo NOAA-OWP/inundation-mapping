@@ -15,6 +15,10 @@ from osgeo import gdal
 from preprocess_benchmark import preprocess_benchmark_static
 
 
+# Force the entire suite to throw standard catchable Python errors
+gdal.UseExceptions()
+
+
 def create_ble_benchmark(
     input_file: str,
     save_folder: str,
