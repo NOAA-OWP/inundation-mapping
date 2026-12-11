@@ -185,6 +185,32 @@ def _apply_bathymetry_delta(src_df, area_delta, perimeter_delta):
     src_df.insert(src_df.columns.get_loc(adjusted_discharge_col) + 1, 'Bathymetry_source', source)
 
 
+def calculate_v2_bathymetry(ml_bathy_data_df):
+    """Add area and perimeter at bankfull to the V2 data, leaving zero-width rows unfilled."""
+    from numpy import hypot
+    from scipy.special import roots_sh_legendre
+
+    tw_bf_m = ml_bathy_data_df['tw_bf_m'].where(ml_bathy_data_df['tw_bf_m'] > 0)
+    y_bf_m = ml_bathy_data_df['y_bf_m']
+    r_bf = ml_bathy_data_df['r_bf']
+    missing_xs_area_m2 = tw_bf_m * y_bf_m * r_bf / (r_bf + 1)
+
+    # Integrate the extra bed length on both sides of the power-law channel.
+    # Per metre of rise, the extra length is bed_slope / (hypot(1, bed_slope) + 1).
+    bank_slope = 2 * y_bf_m * r_bf / tw_bf_m
+    points, weights = roots_sh_legendre(32)
+    extra_bed_length_m = 0.0
+    for depth_fraction, weight in zip(points**2, 2 * points * weights):
+        bed_slope = bank_slope * depth_fraction ** (1 - 1 / r_bf)
+        extra_bed_length_m += weight * 2 * y_bf_m * bed_slope / (hypot(1, bed_slope) + 1)
+
+    owp_inchan_channel_perimeter = tw_bf_m + extra_bed_length_m
+    ml_bathy_data_df['missing_xs_area_m2'] = missing_xs_area_m2
+    ml_bathy_data_df['owp_inchan_channel_perimeter'] = owp_inchan_channel_perimeter
+    ml_bathy_data_df['missing_wet_perimeter_m'] = owp_inchan_channel_perimeter - tw_bf_m
+    return ml_bathy_data_df
+
+
 # -------------------------------------------------------
 # Adjusting synthetic rating curves using 'AI-based' bathymetry data
 def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibased):
