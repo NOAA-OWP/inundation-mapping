@@ -121,7 +121,10 @@ def main():
         "--skip-wbd", action="store_true", default=False, help="Skip WBD subsetting and reprojection."
     )
     parser.add_argument(
-        "--skip-hydro", action="store_true", default=False, help="Skip NHDPlus hydrography preprocessing."
+        "--skip-hydro",
+        action="store_true",
+        default=False,
+        help="Skip hydrography (e.g., flowlines and lakes) preprocessing.",
     )
     parser.add_argument(
         "--skip-nfhl",
@@ -189,29 +192,33 @@ def main():
             print(f"[{region}] (2/4) Skipping WBD preprocessing (--skip-wbd passed).")
 
         # -------------------------------------------------------------------------
-        # 3. NHDPlus Hydrography Vector Preprocessing
-        # -------------------------------------------------------------------------
-        if not args.skip_hydro:
-            print(f"[{region}] (3/4) Running NHDPlus hydrography preprocessing...")
-            preprocess_nhdplus(
-                region=region,
-                hucs=hucs,
-                target_crs_number=args.target_crs_number,
-                inputs_dir=args.inputs_dir,
-                reference_fabric_file=args.reference_fabric_file,
-                date=args.date,
-            )
-        else:
-            print(f"[{region}] (3/4) Skipping hydrography preprocessing (--skip-hydro passed).")
-
-        # -------------------------------------------------------------------------
-        # 4. FEMA NFHL Hazard Data Acquisition
+        # 3. FEMA NFHL Hazard Data Acquisition
         # -------------------------------------------------------------------------
         if not args.skip_nfhl:
-            print(f"[{region}] (4/4) Fetching FEMA NFHL hazard data...")
+            print(f"[{region}] (3/4) Fetching FEMA NFHL hazard data...")
             fetch_nfhl_by_hucs(region=region, hucs=hucs, inputs_dir=args.inputs_dir)
         else:
-            print(f"[{region}] (4/4) Skipping FEMA NFHL download (--skip-nfhl passed).")
+            print(f"[{region}] (3/4) Skipping FEMA NFHL download (--skip-nfhl passed).")
+
+    # -------------------------------------------------------------------------
+    # 4. Hydrography Vector Preprocessing (once, for all of North Alaska)
+    #    Keeps the whole reference fabric so streams in the HUC buffers used by
+    #    preclipping are not dropped. Writes the *_Alaska.gpkg files used by
+    #    bash_variables.env.
+    # -------------------------------------------------------------------------
+    if not args.skip_hydro:
+        print("(4/4) Running hydrography preprocessing for all North Alaska regions...")
+        preprocess_nhdplus(
+            region="Alaska",
+            hucs=[huc for region_hucs in NORTH_ALASKA_REGIONS.values() for huc in region_hucs],
+            target_crs_number=args.target_crs_number,
+            inputs_dir=args.inputs_dir,
+            reference_fabric_file=args.reference_fabric_file,
+            date=args.date,
+            subset_to_region=False,
+        )
+    else:
+        print("(4/4) Skipping hydrography preprocessing (--skip-hydro passed).")
 
     print("\nNorth Alaska preprocessing completed successfully for all specified regions.")
 

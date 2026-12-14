@@ -9,6 +9,8 @@ import subprocess
 import boto3
 from dotenv import load_dotenv
 
+from src.utils.shared_functions import NORTH_ALASKA_HUCS
+
 
 def get_sample_data(
     hucs,
@@ -316,7 +318,7 @@ def get_sample_data(
             input_NLD_levee_protected_areas = INPUT_NLD_LEVEE_PROTECTED_AREAS_ALASKA
             input_DEM = INPUT_DEM_ALASKA
             input_DEM_domain = INPUT_DEM_DOMAIN_ALASKA
-            if huc in ['19010301', '19080306', '19080307']:
+            if huc in NORTH_ALASKA_HUCS:
                 input_NWM_lakes = INPUT_LAKES_NORTH_ALASKA
             else:
                 input_NWM_lakes = INPUT_NWM_LAKES_SOUTH_ALASKA

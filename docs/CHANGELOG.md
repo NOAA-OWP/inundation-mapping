@@ -21,7 +21,7 @@ Additionally, extensive modularization and reorganization of preprocessing scrip
 
 
 ### Additions
-
+- `data/hydrography/preprocess_nhdplus_NorthAlaska.py`: reprojects GEOGLOWS flowpaths, catchments, and lakes, joins lakes to flowpaths, and derives headwaters for North Alaska (`subset_to_region=False` keeps the whole reference fabric so HUC buffer areas used by preclipping are included)
 - `workflows/data/preprocess_NorthAlaska.py`: unzips, mosaics, and preprocesses IFSAR 5-meter DTM data to 10-meters
 
 ### Changes

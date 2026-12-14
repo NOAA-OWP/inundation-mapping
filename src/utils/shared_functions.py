@@ -32,6 +32,9 @@ from tqdm import tqdm
 # Registry: name -> path
 _LOGGER_REGISTRY = {}
 
+# HUC8s in the North Alaska subregion (GEOGLOWS hydrography, DGGS IFSAR DEMs)
+NORTH_ALASKA_HUCS = ('19010301', '19080306', '19080307')
+
 gp.options.io_engine = "pyogrio"
 
 
@@ -717,8 +720,7 @@ def get_huc_vars(huc):
             'wbd': os.getenv('input_WBD_gdb_Alaska'),
             'dem_domain': os.getenv('input_DEM_domain_Alaska'),
         }
-
-        if str(huc) in ['19010301', '19080306', '19080307']:
+        if str(huc) in NORTH_ALASKA_HUCS:
             huc_vars['lakes'] = os.getenv('input_lakes_NorthAlaska')
             huc_vars['catchments'] = os.getenv('input_catchments_NorthAlaska')
             huc_vars['streams'] = os.getenv('input_flows_NorthAlaska')

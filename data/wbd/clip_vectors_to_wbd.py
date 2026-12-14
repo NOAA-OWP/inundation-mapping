@@ -16,7 +16,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.ops import nearest_points
 
 from src.utils.io import write_geodataframe
-from src.utils.shared_functions import get_huc_vars
+from src.utils.shared_functions import NORTH_ALASKA_HUCS, get_huc_vars
 
 
 gpd.options.io_engine = "pyogrio"
@@ -282,9 +282,7 @@ def subset_vector_layers(
         logging.info(f"Clipping nwm_catchments for {huc}.")
         if os.path.exists(nwm_catchments):
             logging.info(f"Using nwm_catchments source for {huc}: {nwm_catchments}")
-            nwm_catchments = gpd.read_file(nwm_catchments, engine="fiona")
-
-            nwm_catchments = nwm_catchments.clip(wbd_buffer)
+            nwm_catchments = gpd.read_file(nwm_catchments, mask=wbd_buffer, engine="fiona")
 
             if len(nwm_catchments) > 0:
                 write_geodataframe(
@@ -396,7 +394,16 @@ def subset_vector_layers(
         logging.info(f"Using nwm_streams source for {huc}: {nwm_streams}")
         nwm_streams = gpd.read_file(nwm_streams, mask=wbd_buffer, engine="fiona")
 
-        nwm_streams.loc[~nwm_streams['to'].isin(nwm_streams['ID']), 'to'] = 0
+        # GEOGLOWS flowpaths carry HUC8 and index_right from preprocessing. Drop them so the
+        # WBD spatial joins below don't create duplicate HUC8_left columns (HUC8 is dropped
+        # before writing anyway).
+        nwm_streams = nwm_streams.drop(columns=['HUC8', 'index_right'], errors='ignore')
+
+        # Mark streams whose downstream segment is outside the buffer as outlets (to = 0).
+        # Existing data: only when no outlet exists (v4.9.10.0). North Alaska (GEOGLOWS) coastal
+        # HUCs already contain outlets, so always apply it there.
+        if nwm_streams[nwm_streams['to'] == 0].empty or str(huc) in NORTH_ALASKA_HUCS:
+            nwm_streams.loc[~nwm_streams['to'].isin(nwm_streams['ID']), 'to'] = 0
 
         # NWM can have duplicate records, but appear to always be identical duplicates
         nwm_streams = nwm_streams.drop_duplicates(subset="ID", keep="first")
@@ -552,13 +559,13 @@ if __name__ == '__main__':
     --wbd_buffer_filename wbd_buffered.gpkg \
     --huc_directory outputs/preclips/test3/21020001/ \
     --copy_from_dir data/inputs/pre_clip_huc8/20250218/ \
-    --preclipping_flags '{'lakes': true,
-        'streams_headwater': true,
-        'catchments': false,
-            "levees": false,
-            "osm_bridges": false,
-            "osm_roads": false,
-            "buildings": false}'
+    --preclipping_flags '{"lakes": true,
+        "streams_headwater": true,
+        "catchments": false,
+        "levees": false,
+        "osm_bridges": false,
+        "osm_roads": false,
+        "buildings": false}'
     '''
 
     parser = argparse.ArgumentParser(description='Subset vector layers')
@@ -581,7 +588,7 @@ if __name__ == '__main__':
         '--preclipping_flags',
         type=json.loads,
         required=True,
-        help='A dictionary with 8 items indicating which layers to preclip vs. copy (e.g., \'{"lakes": true, ...}\')',
+        help='A dictionary indicating which layers to preclip vs. copy (e.g., \'{"lakes": true, ...}\')',
     )
 
     args = vars(parser.parse_args())
