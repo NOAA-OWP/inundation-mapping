@@ -1,6 +1,87 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
+
+### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
+
+
+Updates the WRDS data download script so it pulls metadata and thresholds from the WRDS API if `riverpoint = True` for a site rather than if `forecast site = True`.  This will increase the amount of sites that we produce CatFIM for.
+
+### Changes
+- `tools/catfim/catfim_sites_compare.py`: Update method for finding CatFIM output files.
+- `tools/catfim/generate_categorical_fim.py`: Update outputs for `load_nwm_metdata()`.
+- `tools/tools_shared_functions.py`: Added print statements to `get_metadata()`.
+- `data/wrds/download_process_wrds.py`: Implemented logging into function. Changed metadata download to get sites where `riverpoint = True` (rather than `forecast = True`) and so metadata download happens in small groups of sites rather than all at once. Cleaned up docstrings.
+<br/>
+
+## v4.10.4.0 - 2026-12-14 - [PR#1970](https://github.com/NOAA-OWP/inundation-mapping/pull/1970)
+
+Updates the stage-based CatFIM HUC-level processing and mapping scripts to have a more accurate altitude filter and to calculate more statistics around the WSE values. This update also fixes a bug in the interval calculation wherein the code was using the uncorrected WSE to generate the interval values for WSE-corrected sites, which was causing those sites to have extremely over-inundated intervals (even though the non-interval polygons looked fine) (Figure 1).
+
+### Changes
+- `src/bash_variables.env`: Updated formatting. Updated paths to WRDS data inputs.
+- `tools/catfim/catfim_combine_final_outputs.py`: Fixed column name error. Added col type logging.
+- `tools/catfim/catfim_process_huc.py`: Updated LID altitude-based filtering to remove exclusion of sites with a gage "zero" datum of 0.0. Updated logging for elevation discrepancy warnings.
+- `tools/catfim/catfim_shared_functions.py`: Fixed column name error.
+- `tools/catfim/generate_categorical_fim_mapping.py`:  Fixed interval error (where intervals weren't reflecting WSE correction).
+- `tools/catfim/README.md`: Updated documentation about filtering and cleaned up formatting.
+<br/>
+
+
+## 4.10.3.3 - 2026-12-14 - [PR#1965](https://github.com/NOAA-OWP/inundation-mapping/pull/1965)
+
+This PR updates the Ripple whitelist and domains  for HydroVIS November Release. The workflow includes:
+
+1. Set initial validity of NWM streams: Exclude blacklisted streams and streams without a valid library path, unless they are identified as bridges.
+
+2. Validate HUC assignments: Check against the reference hydrofabric. Reject duplicate rows with incorrect HUCs, while allowing duplicated streams whose assigned HUCs all fail the reference match.
+
+3. Check raster coverage: Merge available valid-stream domain.tif files by collection and flag non-blacklisted streams with less than 99% coverage.
+
+4. Apply the headwater exception: Identify streams with no upstream contributors and require coverage of their entire downstream 40%, **including the outlet**.
+
+5. Recheck gaps using model polygons: Use each stream’s own model domain; headwaters may also receive coverage from already-valid models.
+
+6. Check bridges without library paths: Require eligible bridges to have 99% coverage by their own model, and invalidate remaining raster/model gaps.
+
+7. Build valid domains and restore covered streams: Remove disconnected polygon parts that intersect no valid stream, merge the retained domains, and restore eligible gap-excluded streams with 100% coverage, preserving other exclusions.
+
+8. Require valid neighbors: Streams without valid library paths must have at least one valid immediate upstream reach and a valid downstream reach. Repeat until no retained stream depends on a newly invalid neighbor.
+
+9. Save timestamped outputs of the whitelist CSV, valid/invalid stream GeoPackages, valid/merged domain GeoPackages, and valid-domain GeoParquet. 
+
+### Changes
+- `/data/ripple`
+    - remove_blacklisted_streams_and_ripple_model_domain_gaps.py: The whole workflow has been changed.
+    - terrain_agreement_metrics_analysis.py
+<br/>
+
+## v4.10.3.2 - 2026-11-06 - [PR##1946](https://github.com/NOAA-OWP/inundation-mapping/pull/1946)
+
+Bug fix for a missing `nhdplus_path` variable when running Guam in `data/nhdplus/preprocess_nhdplus.py`.
+
+### Changes
+
+- `data/nhdplus/preprocess_nhdplus.py`: Restructured the variables that build the file paths.
+
+<br/>
+
+## 4.10.3.1 - 2026-10-21 - [PR#1939](https://github.com/NOAA-OWP/inundation-mapping/pull/1939)
+
+Refactor to meet HydroVIS needs. We are trying to have all projects that feed into HydroVIS meet the following criteria:
+
+- All scripts have a modular entry point (i.e. a function that can be imported and called to perform the core logic)
+- No inputs to said modular entry point are paths to files that must be read. Any such case should be replaced with a pandas.DataFrame passed directly. If unavoidable, and as needed for intermediate processing, then all reads should be filesystem agnostic (ideally using fsspec).
+- The modular entry point does not write output files, but rather returns a pandas.DataFrame or other in-memory Pythonic objects.
+
+### Changes
+- File reads/writes now handled only on CLI entry point (i.e. `if __name__ == "__main__"`)
+- The `optimized_flash_flow_conflation` module entry point updated to:
+  - Accept a pandas.DataFrame rather than the path to a file.
+  - Return a pandas.DataFrame rather than writing a file and return nothing directly
+<br/>
+
 ## 4.10.3.0 - 2026-10-16 - [PR#1959](https://github.com/NOAA-OWP/inundation-mapping/pull/1959)
 Various Pip packages changes include:
 - `Added`: cryptography, notebook, scikit-learn, xgboost 
@@ -97,7 +178,7 @@ This PR smooths out some outstanding quirks found after merging the CatFIM reorg
 - `tools/lofi/probabilistic_inundation.py`: Optimize src subdivision routine. 
 - `tools/lofi/probabilistic_version.py`: Update version of LoFI.
 - `tools/tools_shared_functions.py`: Import gval only when necessary.
-<br />
+
 
 ## v4.10.1.0 - 2026-08-21 - [PR#1869](https://github.com/NOAA-OWP/inundation-mapping/pull/1869)
 

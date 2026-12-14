@@ -13,7 +13,7 @@ Our goal is to produce accurate CatFIM for as many APHS sites as possible. In or
 In order to have CatFIM, sites must meet the following criteria:
 - Has at least one stage threshold available
 - Has an RFC or USGS rating curve available (for flow-based CatFIM)
-- Is an NWM forecast point (for sites in CONUS*)
+- Is an NWM riverpoint*
 - Has an accurate vertical datum (for stage-based CatFIM)
 - Is not on our [restricted sites list](https://github.com/NOAA-OWP/inundation-mapping/blob/26fcd5f761e8de3de1a946f489a7d4bd4b2e2d40/tools/catfim/ahps_restricted_sites.csv)
 - Meets the USGS Gages Acceptance Criteria (detailed below)
@@ -26,7 +26,7 @@ USGS Gages Acceptance Criteria:
 
 *Note: Previous versions of CatFIM also restricted sites based on [Lat/Long Coordinate Accuracy](https://help.waterdata.usgs.gov/code/coord_acy_cd_query?fmt=html), but that criteria was removed in Fall 2024 to increase availability of CatFIM sites.*
 
-*For sites outside of CONUS: As of 12/4/2024, these criteria are currently being workshopped to account for the unique challenges of producing CatFIM in non-CONUS locations. Check back for updates or reach out to GID via Slack if you have specific questions! 
+*Previously the sites had to be a forecast site, but now they just have to be a riverpoint site (as of January 2027).
 
 **Altitude method types "G" and "U" added in January 2026, so subsequent CatFIM versions will not remove sites based on those values. 
 
@@ -47,7 +47,6 @@ Flow-based example:
 `fim_version="4_9_20_1" ; python /foss_fim/tools/catfim/generate_categorical_fim.py -f /data/previous_fim/hand_${fim_version}/ -j 1 -t /temp/test5_hand -o -lh "12100202" -e data/config/catfim.env -ct fb -mod handhrp`
 
 Stage-based example (with specified meta file and threshold file):
-
 `fim_version="4_9_20_1" ; python /foss_fim/tools/catfim/generate_categorical_fim.py -f /data/previous_fim/hand_${fim_version}/ -j 1 -t /projects/catfim_hecras_fb/test_outputs/test5 -o -lh "12100202" -e data/config/catfim.env -ct sb -tf '/data/inputs/wrds/WRDS_Thresholds_20260723.pkl' -mf '/data/inputs/wrds/WRDS_Metadata_20260723.pkl'`
 
 ### Arguments
