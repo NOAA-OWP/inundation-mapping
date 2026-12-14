@@ -1,6 +1,18 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.X.X - 2026-12-14 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
+
+This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 
+
+### Additions
+- `data/osm/pull_osm_pits.py`: Script to download, extract, and output OSM features (polygons) relevant for pit detection/filling. Input to `pit_detect_fill.py`
+
+### Changes
+- `data/usgs/pit_detect_fill.py`: Updated `OSM_MIN_MED_DEPTH` parameter from 4.0m to 2.0m to capture more desired areas for pit filling. Added additional logging. Added output parquet file with polygons of all pit filled areas for helpful reference (not a required input file).
+- `src/bash_variables.env`: Updated pathing to new pit filled DEM rasters.
+<br/>
+
 ## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
 
 ### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
