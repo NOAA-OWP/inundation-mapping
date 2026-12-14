@@ -1,6 +1,20 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
+
+### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
+
+
+Updates the WRDS data download script so it pulls metadata and thresholds from the WRDS API if `riverpoint = True` for a site rather than if `forecast site = True`.  This will increase the amount of sites that we produce CatFIM for.
+
+### Changes
+- `tools/catfim/catfim_sites_compare.py`: Update method for finding CatFIM output files.
+- `tools/catfim/generate_categorical_fim.py`: Update outputs for `load_nwm_metdata()`.
+- `tools/tools_shared_functions.py`: Added print statements to `get_metadata()`.
+- `data/wrds/download_process_wrds.py`: Implemented logging into function. Changed metadata download to get sites where `riverpoint = True` (rather than `forecast = True`) and so metadata download happens in small groups of sites rather than all at once. Cleaned up docstrings.
+<br/>
+
 ## v4.10.4.0 - 2026-12-14 - [PR#1970](https://github.com/NOAA-OWP/inundation-mapping/pull/1970)
 
 Updates the stage-based CatFIM HUC-level processing and mapping scripts to have a more accurate altitude filter and to calculate more statistics around the WSE values. This update also fixes a bug in the interval calculation wherein the code was using the uncorrected WSE to generate the interval values for WSE-corrected sites, which was causing those sites to have extremely over-inundated intervals (even though the non-interval polygons looked fine) (Figure 1).
@@ -12,7 +26,6 @@ Updates the stage-based CatFIM HUC-level processing and mapping scripts to have 
 - `tools/catfim/catfim_shared_functions.py`: Fixed column name error.
 - `tools/catfim/generate_categorical_fim_mapping.py`:  Fixed interval error (where intervals weren't reflecting WSE correction).
 - `tools/catfim/README.md`: Updated documentation about filtering and cleaned up formatting.
-
 <br/>
 
 
