@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## 4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968) https://github.com/NOAA-OWP/inundation-mapping/pull/1968
+## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
 
 ### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
 
