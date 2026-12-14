@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## 4.10.3.3 - 2026-12-04 - [PR#1965](https://github.com/NOAA-OWP/inundation-mapping/pull/1965)
+## 4.10.3.3 - 2026-12-14 - [PR#1965](https://github.com/NOAA-OWP/inundation-mapping/pull/1965)
 
 This PR updates the Ripple whitelist and domains  for HydroVIS November Release. The workflow includes:
 
