@@ -3,6 +3,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ## 4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968) https://github.com/NOAA-OWP/inundation-mapping/pull/1968
 
+### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
+
+
 Updates the WRDS data download script so it pulls metadata and thresholds from the WRDS API if `riverpoint = True` for a site rather than if `forecast site = True`.  This will increase the amount of sites that we produce CatFIM for.
 
 ### Changes
