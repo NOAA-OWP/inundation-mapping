@@ -36,9 +36,9 @@ def run_flows2fim_fim_from_s3(
     Returns
     -------
     is_success - bool
-        Status of whether the flows2fim command ran sucessfully.
+        Status of whether the flows2fim command ran successfully.
     status_msg - list of str
-        h
+        # TODO: Update
 
     is_success, status_msg = run_flows2fim_fim_from_s3(
         hydrovis_bucket_name, collection_parent_folder, model_name, flows2fim_path, controls_csv, output_extent_tif,
@@ -112,4 +112,5 @@ def run_flows2fim_fim_from_s3(
         status_msg.append(f"flows2fim subprocess failed: {e} - {traceback.format_exc()}")
 
     return is_success, status_msg
+
 

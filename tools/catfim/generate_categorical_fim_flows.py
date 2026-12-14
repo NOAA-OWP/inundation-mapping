@@ -986,7 +986,6 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
     '''
     Currently only run for flow-based CatFIM. Runs at the HUC level.
     Generates HUC/Site/Model/Magnitude-specific controls CSVs for the HEC-RAS sites in the HUC (if they exist).
-    Downloads the necessary library extents folders from S3.
 
     Arguments
     ---------
