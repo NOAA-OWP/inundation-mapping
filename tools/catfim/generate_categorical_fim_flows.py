@@ -1177,9 +1177,7 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
         # End of model list filtering
 
         # Get a full list of the feature IDs affiliated with this site (according to CatFIM crosswalking)
-        all_fids_for_site = (
-            segments_df[segments_df['lid'] == ahps_site]['feature_id'].unique().tolist()
-        )
+        all_fids_for_site = segments_df[segments_df['lid'] == ahps_site]['feature_id'].unique().tolist()
 
         # Subset the controls CSV for each site/model/magnitude combination
         for model_name in model_list:
@@ -1207,39 +1205,64 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
             # Print the feature ID count summary
             logging.info('')
             logging.info(f'{huc} : {ahps_site} : {model_name} - Feature ID (FID) count summary:')
-            logging.info(f'  # FIDs affiliated with this site (from segments df)................. {len(all_fids_for_site)}')
-            logging.info(f'  # FIDs affiliated with this model (all sites/HUCs, from whitelist).. {len(valid_model_fid_list)}')
-            logging.info(f'  # FIDs affiliated with this site with controls data available....... {len(site_controls_model_fid_list)}')
+            logging.info(
+                f'  # FIDs affiliated with this site (from segments df)................. {len(all_fids_for_site)}'
+            )
+            logging.info(
+                f'  # FIDs affiliated with this model (all sites/HUCs, from whitelist).. {len(valid_model_fid_list)}'
+            )
+            logging.info(
+                f'  # FIDs affiliated with this site with controls data available....... {len(site_controls_model_fid_list)}'
+            )
             logging.info('')
-            logging.info(f'  # FIDs that are valid in whitelist AND avail. in controls df........ {len(valid_site_model_fid_list)}/{len(all_fids_for_site)}')
+            logging.info(
+                f'  # FIDs that are valid in whitelist AND avail. in controls df........ {len(valid_site_model_fid_list)}/{len(all_fids_for_site)}'
+            )
             logging.info('')
 
             if len(all_fids_for_site) > len(valid_site_model_fid_list):
-                logging.warning(f'{huc} : {ahps_site} : {model_name} - Valid HEC-RAS models not available for all site FIDs')
-
+                logging.warning(
+                    f'{huc} : {ahps_site} : {model_name} - Valid HEC-RAS models not available for all site FIDs'
+                )
                 diff1 = list(set(all_fids_for_site) - set(valid_site_model_fid_list))
-                logging.warning(f'FIDs that are in all_fids_for_site but not in valid_site_model_fid_list: {diff1}')
-
-                logging.warning(f'{huc} : {ahps_site} : {model_name} - HEC-RAS processing will not proceed for this site/model combination')
+                logging.warning(
+                    f'FIDs that are in all_fids_for_site but not in valid_site_model_fid_list: {diff1}'
+                )
+                logging.warning(
+                    f'{huc} : {ahps_site} : {model_name} - HEC-RAS processing will not proceed for this site/model combination'
+                )
                 continue
 
             # ---
             # Check 2: Check for the "same stage" error and error if it is found
 
             # Get nwm_seg (feature id) for this site
-            nwm_seg = sites_gdf.loc[sites_gdf['nws_lid'] == ahps_site.upper(), 'identifiers_nwm_feature_id'].item()
+            nwm_seg = sites_gdf.loc[
+                sites_gdf['nws_lid'] == ahps_site.upper(), 'identifiers_nwm_feature_id'
+            ].item()
             nwm_seg = int(nwm_seg)
 
             # Subset the controls CSV to just get the values for the central feature ID
-            site_model_fid_controls_df = site_controls_df[(site_controls_df['model_collection'] == model_name) & (site_controls_df['nwm_feature_id'] == nwm_seg)]
+            site_model_fid_controls_df = site_controls_df[
+                (site_controls_df['model_collection'] == model_name)
+                & (site_controls_df['nwm_feature_id'] == nwm_seg)
+            ]
 
             # Get a list of magnitudes (if any) with the same control stage as any other magnitudes for this site/model subset
-            duplicate_control_stage_magnitudes = site_model_fid_controls_df.loc[site_model_fid_controls_df.duplicated(subset=['control_stage'], keep=False), 'magnitude'].tolist()
+            duplicate_control_stage_magnitudes = site_model_fid_controls_df.loc[
+                site_model_fid_controls_df.duplicated(subset=['control_stage'], keep=False), 'magnitude'
+            ].tolist()
 
             if len(duplicate_control_stage_magnitudes) > 0:
-                logging.error(f'{huc} : {ahps_site} : {model_name} - Duplicate control stage magnitudes found, which indicates a HEC-RAS or ripple error')
-                logging.error(f'{huc} : {ahps_site} : {model_name} - Magnitudes with duplicate control stages: {duplicate_control_stage_magnitudes}') # TEMP DEBUG
-                logging.error(f'{huc} : {ahps_site} : {model_name} - HEC-RAS processing will not proceed for this site/model combination')
+                logging.error(
+                    f'{huc} : {ahps_site} : {model_name} - Duplicate control stage magnitudes found, which indicates a HEC-RAS or ripple error'
+                )
+                logging.error(
+                    f'{huc} : {ahps_site} : {model_name} - Magnitudes with duplicate control stages: {duplicate_control_stage_magnitudes}'
+                )
+                logging.error(
+                    f'{huc} : {ahps_site} : {model_name} - HEC-RAS processing will not proceed for this site/model combination'
+                )
                 continue
 
             # ---

@@ -320,12 +320,12 @@ def run_controls(
             logging.critical(msg)
             raise Exception(msg)
 
-    logging.info(f'{collection_id} : {magnitude} - Running flows2fim controls with the following inputs:') # TEMP DEBUG
-    logging.info(f' - db_path: {db_path}') # TEMP DEBUG
-    logging.info(f' - flows_csv: {flows_csv}') # TEMP DEBUG
-    logging.info(f' - starts_csv: {starts_csv}') # TEMP DEBUG
-    logging.info(f' - controls_output_csv: {controls_output_csv}') # TEMP DEBUG
-    logging.info(f' - flows2fim_software_path: {flows2fim_software_path}') # TEMP DEBUG
+    logging.info(f'{collection_id} : {magnitude} - Running flows2fim controls with the following inputs:')
+    logging.info(f' - db_path: {db_path}')  # TEMP DEBUG
+    logging.info(f' - flows_csv: {flows_csv}')  # TEMP DEBUG
+    logging.info(f' - starts_csv: {starts_csv}')  # TEMP DEBUG
+    logging.info(f' - controls_output_csv: {controls_output_csv}')  # TEMP DEBUG
+    logging.info(f' - flows2fim_software_path: {flows2fim_software_path}')  # TEMP DEBUG
 
     try:
         # Use subprocess to run flows2fim controls
@@ -510,10 +510,10 @@ def run_controls_for_all_models_and_magnitudes(
 
         # Iterate through magnitudes and run controls
         for magnitude in magnitude_types:
-            logging.info(f'{collection_id} : {magnitude} - Running controls') ## TEMP DEBUG
+            logging.info(f'{collection_id} : {magnitude} - Running controls')  # TEMP DEBUG
             flows_filename = flows_csv_dict[magnitude]
 
-            logging.info(f'{collection_id} : {magnitude} - Using flows file: {flows_filename}') ## TEMP DEBUG
+            logging.info(f'{collection_id} : {magnitude} - Using flows file: {flows_filename}')  # TEMP DEBUG
 
             controls_output_csv = run_controls(
                 magnitude,
@@ -525,7 +525,7 @@ def run_controls_for_all_models_and_magnitudes(
                 starts_csv,
             )
 
-            logging.info(f'{collection_id} : {magnitude} - Controls output CSV: {controls_output_csv}') ## TEMP DEBUG
+            logging.info(f'{collection_id} : {magnitude} - Controls output CSV: {controls_output_csv}')  # TEMP DEBUG
 
             if controls_output_csv is None:
                 logging.warning(
@@ -567,7 +567,7 @@ def run_controls_for_all_models_and_magnitudes(
     # logging.info(
     #     'Compiled all controls files, deleting temp folder with magnitude/collection-specific controls files'
     # )
-    # shutil.rmtree(intermediates_folder) # TEMP DEBUG not deleting for now 
+    # shutil.rmtree(intermediates_folder) TEMP DEBUG not deleting for now 
 
     # Save the combined DataFrame to a new CSV file
     compiled_controls_path = os.path.join(output_folder, 'combined_controls_output.csv')
@@ -682,10 +682,11 @@ def catfim_hecras_preprocessing(
     # S3 Setup - Make the S3 client, get the bucket name, and validate S3 input paths
     aws_creds_file = '/data/config/aws_credentials.env'
 
-    global S3_CLIENT, HV_BUCKET_NAME, RIPPLE_BUCKET_NAME # TODO: Where is the best place to define this?
+    global S3_CLIENT, HV_BUCKET_NAME, RIPPLE_BUCKET_NAME  # TODO: Where is the best place to define this?
 
-    hv_bucket_name_param = "HV_S3_BUCKET_NAME" # TODO: We might not to define before feeding into the function
-    ripple_bucket_name_param = "FIM_RIPPLE_S3_BUCKET_NAME" # TODO: We might not to define before feeding into the function
+    # TODO: We might not to define these two before feeding into the function
+    hv_bucket_name_param = "HV_S3_BUCKET_NAME"
+    ripple_bucket_name_param = "FIM_RIPPLE_S3_BUCKET_NAME"
 
     # Validate HV bucket
     S3_CLIENT, HV_BUCKET_NAME = csf.setup_aws_s3_download(aws_creds_file, hv_bucket_name_param)
@@ -708,7 +709,9 @@ def catfim_hecras_preprocessing(
     ]
     for path in input_path_list:
         if not os.path.exists(path):
-            raise Exception(f'Input file {path} does not exist. Cannot create run CatFIM HEC-RAS pre-processing files.')
+            raise Exception(
+                f'Input file {path} does not exist. Cannot create run CatFIM HEC-RAS pre-processing files.'
+            )
 
     lst_models = lst_models.split()
 
@@ -721,17 +724,25 @@ def catfim_hecras_preprocessing(
 
         whitelist_filepath = f'/ripple_whitelist/{whitelist_csv_filename}'
         whitelist_target_file_path = os.path.join(output_folder, whitelist_csv_filename)
-        whitelist_msg = f'No local ripple model status path provided. Using whitelist {whitelist_csv_filename} from S3.'
+        whitelist_msg = (
+            f'No local ripple model status path provided. Using whitelist {whitelist_csv_filename} from S3.'
+        )
 
         # Set up and validate ripple bucket
         S3_CLIENT, RIPPLE_BUCKET_NAME = csf.setup_aws_s3_download(aws_creds_file, ripple_bucket_name_param)
 
         # Download file to the the output folder
         does_file_exist = s3_sf.download_s3_file(
-            S3_CLIENT, RIPPLE_BUCKET_NAME, whitelist_filepath, whitelist_target_file_path, test_bucket_exists=True
+            S3_CLIENT,
+            RIPPLE_BUCKET_NAME,
+            whitelist_filepath,
+            whitelist_target_file_path,
+            test_bucket_exists=True,
         )
         if not does_file_exist:
-            raise Exception(f'Ripple whitelist not found at {RIPPLE_BUCKET_NAME}/{whitelist_filepath}. Fix filepaths or supply a local file.')
+            raise Exception(
+                f'Ripple whitelist not found at {RIPPLE_BUCKET_NAME}/{whitelist_filepath}. Fix filepaths or supply a local file.'
+            )
         ripple_model_status_path = whitelist_target_file_path
 
     else:
@@ -741,7 +752,7 @@ def catfim_hecras_preprocessing(
             )
         whitelist_msg = f'Using local whitelist - {local_ripple_model_status_path}'
         ripple_model_status_path = local_ripple_model_status_path
-        
+
     # Set up the main logger
     log_file_path = sf.setup_file_logger(output_folder, "catfim_hecras_preprocessing")
 

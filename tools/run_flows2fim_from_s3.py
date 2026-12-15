@@ -105,12 +105,12 @@ def run_flows2fim_fim_from_s3(
             status_msg.append('No outputs returned for flows2fim subprocess')
 
     except FileNotFoundError:
-        status_msg.append("A critical error occurred while attempting HEC-RAS inundation: flows2fim fim command not found")
+        status_msg.append(
+            "A critical error occurred while attempting HEC-RAS inundation: flows2fim fim command not found"
+        )
     except subprocess.CalledProcessError as e:
         status_msg.append(f'flows2fim subprocess failed with non-zero exit code {e.returncode}: {e.stderr}')
     except Exception as e:
         status_msg.append(f"flows2fim subprocess failed: {e} - {traceback.format_exc()}")
 
     return is_success, status_msg
-
-

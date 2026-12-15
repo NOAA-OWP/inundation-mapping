@@ -357,18 +357,24 @@ def run_fb_mapping(
 
                     # Run flows2fim fim using models stored in S3
                     flows2fim_fim_is_success, status_msg = run_flows2fim_fim_from_s3(
-                        hydrovis_bucket_name, collection_parent_folder, model_name, flows2fim_path, controls_csv, output_extent_tif,
+                        hydrovis_bucket_name,
+                        collection_parent_folder,
+                        model_name,
+                        flows2fim_path,
+                        controls_csv,
+                        output_extent_tif,
                     )
 
                     if flows2fim_fim_is_success is False:
-                        logging.error(f"{huc} : {ahps_site} : {magnitude} - Error occurred while trying to run flows2fim fim")
+                        logging.error(
+                            f"{huc} : {ahps_site} : {magnitude} - Error occurred while trying to run flows2fim fim"
+                        )
                         for msg in status_msg:
                             logging.error(f"{huc} : {ahps_site} : {magnitude} - {msg}")
 
                     else:
                         for msg in status_msg:
                             logging.info(f"{huc} : {ahps_site} : {magnitude} - {msg}")
-
 
                     # START SECTION THAT WILL BE MADE INTO SEPARATE TOOL
                     # # Define the library extent path
@@ -690,9 +696,11 @@ def run_fb_inundation(  # renamed from run_inundation
         #
         # The ones we want to keep end at _extent.tif and remove ones that have _extent_*.tif
 
-        logging.info(f'{huc} : {ahps_site} : {magnitude} - TEMP DEBUG NOT Removing interium inundated branch files') # TEMP DEBUG 
+        logging.info(
+            f'{huc} : {ahps_site} : {magnitude} - TEMP DEBUG NOT Removing interium inundated branch files'
+        ) # TEMP DEBUG 
 
-        # logging.info(f'{huc} : {ahps_site} : {magnitude} - Removing interium inundated branch files') # TEMP DEBUG 
+        # logging.info(f'{huc} : {ahps_site} : {magnitude} - Removing interium inundated branch files') # TEMP DEBUG
 
         # output_extent_branch_tif = output_extent_tif.replace(".tif", "_*.tif")
         # branch_tifs = glob.glob(output_extent_branch_tif)
