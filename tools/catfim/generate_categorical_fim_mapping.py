@@ -7,7 +7,6 @@ import math
 import os
 import random
 import shutil
-import subprocess
 import sys
 import time
 import traceback
@@ -29,8 +28,8 @@ from src.utils.io import write_geodataframe
 from src.utils.shared_variables import VIZ_PROJECTION
 from tools.inundate_gms import Inundate_gms
 from tools.mosaic_inundation import Mosaic_inundation
-from tools.tools_shared_functions import mask_out_lakes
 from tools.run_flows2fim_from_s3 import run_flows2fim_fim_from_s3
+from tools.tools_shared_functions import mask_out_lakes
 
 
 """
@@ -698,7 +697,7 @@ def run_fb_inundation(  # renamed from run_inundation
 
         logging.info(
             f'{huc} : {ahps_site} : {magnitude} - TEMP DEBUG NOT Removing interium inundated branch files'
-        ) # TEMP DEBUG 
+        )  # TEMP DEBUG 
 
         # logging.info(f'{huc} : {ahps_site} : {magnitude} - Removing interium inundated branch files') # TEMP DEBUG
 
@@ -1672,7 +1671,7 @@ def post_process_huc_mapping(huc, catfim_type, sites_gdf, huc_library_df, output
     # Iterate through the saved tifs to make a list of inundated multipolygons
     reformatted_geom_list = []
 
-    logging.info(f'tifs_to_reformat_list: {tifs_to_reformat_list}') # TEMP DEBUG
+    logging.info(f'tifs_to_reformat_list: {tifs_to_reformat_list}')  # TEMP DEBUG
 
     for tif_to_process in tifs_to_reformat_list:
         if not os.path.exists(tif_to_process):

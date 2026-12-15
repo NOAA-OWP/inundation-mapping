@@ -525,7 +525,7 @@ def run_controls_for_all_models_and_magnitudes(
                 starts_csv,
             )
 
-            logging.info(f'{collection_id} : {magnitude} - Controls output CSV: {controls_output_csv}')  # TEMP DEBUG
+            logging.info(f'{collection_id} : {magnitude} - Controls output CSV: {controls_output_csv}')
 
             if controls_output_csv is None:
                 logging.warning(
@@ -567,7 +567,7 @@ def run_controls_for_all_models_and_magnitudes(
     # logging.info(
     #     'Compiled all controls files, deleting temp folder with magnitude/collection-specific controls files'
     # )
-    # shutil.rmtree(intermediates_folder) TEMP DEBUG not deleting for now 
+    # shutil.rmtree(intermediates_folder) TEMP DEBUG not deleting for now
 
     # Save the combined DataFrame to a new CSV file
     compiled_controls_path = os.path.join(output_folder, 'combined_controls_output.csv')
@@ -677,7 +677,6 @@ def catfim_hecras_preprocessing(
             )
         else:
             nwm_meta_file = default_nwm_meta_file
-
 
     # S3 Setup - Make the S3 client, get the bucket name, and validate S3 input paths
     aws_creds_file = '/data/config/aws_credentials.env'
