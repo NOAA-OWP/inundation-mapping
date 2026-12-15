@@ -697,7 +697,7 @@ def run_fb_inundation(  # renamed from run_inundation
 
         logging.info(
             f'{huc} : {ahps_site} : {magnitude} - TEMP DEBUG NOT Removing interium inundated branch files'
-        )  # TEMP DEBUG 
+        )  # TEMP DEBUG
 
         # logging.info(f'{huc} : {ahps_site} : {magnitude} - Removing interium inundated branch files') # TEMP DEBUG
 
