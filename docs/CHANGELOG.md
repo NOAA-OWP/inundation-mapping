@@ -8,6 +8,7 @@ Remove numba runtime dependency for LoFi.
 ### Changes
 - `tools/lofi/probabilistic_distribution_parameters.py`: Replace numba code with vectorized numpy.
 - `tools/inundation.py`: Replace numba code with vectorized numpy.
+<br/>
 
 ## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
 
