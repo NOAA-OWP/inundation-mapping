@@ -152,6 +152,7 @@ def main():
                 vrt_basename=args.vrt_basename,
                 vrt_output_dir=vrt_out_dir,
                 vrt_suffix=vrt_suffix,
+                number_of_jobs=args.number_of_jobs,
             )
         else:
             print(f"[{region}] (1/4) Skipping DEM processing (--skip-dem passed).")
@@ -185,7 +186,9 @@ def main():
         # 4. FEMA NFHL Hazard Data
         if not args.skip_nfhl:
             print(f"[{region}] (4/4) Fetching FEMA NFHL hazard data...")
-            fetch_nfhl_by_hucs(region=region, hucs=[huc], inputs_dir=args.inputs_dir, num_processes=14)
+            fetch_nfhl_by_hucs(
+                region=region, hucs=[huc], inputs_dir=args.inputs_dir, num_processes=args.number_of_jobs
+            )
         else:
             print(f"[{region}] (4/4) Skipping FEMA NFHL download (--skip-nfhl passed).")
 
