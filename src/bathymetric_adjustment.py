@@ -13,7 +13,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 
 #################################
 # TODO: July 4, 2026:  In the event of an exception, the log file will not exist
@@ -89,7 +89,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
     src_all_branches.sort()
     for src_branch_crosswalk_path in src_all_branches:
-        src_df = pd.read_csv(src_branch_crosswalk_path, low_memory=False, engine="pyarrow")
+        src_df = pd.read_csv(src_branch_crosswalk_path, engine="pyarrow")
         if 'Bathymetry_source' in src_df.columns:
             src_df = src_df.drop(columns='Bathymetry_source')
         branch = re.search(r'branches/(\d{10}|0)/', src_branch_crosswalk_path).group()[9:-1]
@@ -267,7 +267,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f"  Branch: {branch} - started processing for AI")
        # print(src_df.loc[~src_df['Bathymetry_source'].isna()]['Bathymetry_source'])        
-        src_df = pd.read_csv(src_branch_crosswwalk_path, low_memory=False, engine="pyarrow")
+        src_df = pd.read_csv(src_branch_crosswwalk_path, engine="pyarrow")
 
         # Merge in missing ai bathy data and fill Nans
         if 'missing_xs_area_m2' not in src_df.columns:
@@ -476,7 +476,8 @@ def process_bathy_adjustment(
     """
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    setup_file_logger(log_dir, f"bathymetric_adjustment_{output_suffix}")
+    log_file_prefix = f"bathymetric_adjustment_{output_suffix}"
+    setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start bathmetric adjustments")
     logging.debug("")
     begin_time = dt.datetime.now(dt.timezone.utc)    
@@ -506,6 +507,8 @@ def process_bathy_adjustment(
     logging.debug(f'END TIME: {end_time}')
     tot_run_time = end_time - begin_time    
     logging.debug('DURATION: ' + str(tot_run_time).split('.')[0])
+
+    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

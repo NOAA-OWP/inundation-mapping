@@ -96,8 +96,8 @@ def manual_calibration(huc_dir: str, calibration_file: str):
     if os.path.exists(calibration_file):
         manual_calib_df = pd.read_csv(
             calibration_file,
-            dtype={'HUC8': str, 'feature_id': int, 'calb_coef_manual': float},
-            index_col=False,
+            usecols=['HUC8', 'feature_id', 'calb_coef_manual'],            
+            dtype={'HUC8': 'string', 'feature_id': int, 'calb_coef_manual': float},
             engine="pyarrow"
         )
 
@@ -189,5 +189,5 @@ if __name__ == '__main__':
     manual_calibration(**args)
 
     # Usage example:
-    # python /foss_fim/src/src_manual_calibration.py -huc_dir /outputs/dev-manual-calibration \
-    # -calb_file /data/inputs/rating_curve/manual_calibration_coefficients.csv
+    # python3 /foss_fim/src/src_manual_calibration.py -huc-dir /outputs/dev-manual-calibration \
+    # -calb-file /data/inputs/rating_curve/manual_calibration_coefficients.csv

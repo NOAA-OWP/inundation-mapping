@@ -16,7 +16,7 @@ import pandas as pd
 import seaborn as sns
 from tqdm import tqdm
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 
 
 sns.set_theme(style="whitegrid")
@@ -398,7 +398,8 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
 
     ## initiate log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    setup_file_logger(log_dir, "subdiv_chan_obank_src")
+    log_file_prefix = "subdiv_chan_obank_src"
+    setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start subdiv_chan_obank_src")
     logging.debug('#########################################################')
 
@@ -466,6 +467,7 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
                 print("Aborting....")
                 sys.exit(1)
             logging.debug("End of processing subdiv_chan_obank_src")
+            cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
     except Exception:
         logging.critical(f"Critical Error while processing subdiv_chan_obank_src for {huc_dir}")

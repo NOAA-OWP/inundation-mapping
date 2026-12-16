@@ -15,7 +15,7 @@ from os.path import join
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 
 
 # -------------------------------------------------------
@@ -106,8 +106,8 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
     ht_0_path = join(huc_dir, 'branches', str(0), 'hydroTable_0.csv')
 
     if os.path.isfile(src_full_0) and os.path.isfile(ht_0_path):
-        src_0_df = pd.read_csv(src_full_0, low_memory=False, engine="pyarrow")
-        ht_0_df = pd.read_csv(ht_0_path, low_memory=False, engine="pyarrow")
+        src_0_df = pd.read_csv(src_full_0, engine="pyarrow")
+        ht_0_df = pd.read_csv(ht_0_path, engine="pyarrow")
 
         src_0_df['Bathymetry_source'] = src_0_df['Bathymetry_source'].astype('object')
         src_0_df.loc[src_0_df['Bathymetry_source'] == str(0), 'Bathymetry_source'] = 'No Bathymetry Applied'
@@ -152,7 +152,7 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f'Adjusting Nonmonotonic SRC for HUC {huc} Branch: {branch}')
 
-        src_df = pd.read_csv(src_crosswalk_path, low_memory=False, engine="pyarrow")
+        src_df = pd.read_csv(src_crosswalk_path, engine="pyarrow")
 
         # Calculating bankfull stage
         # src_df2 = src_bankfull_lookup(src_df, bankfull_flows_file)
@@ -223,7 +223,7 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
         logging.debug(f'Adjusting Nonmonotonic hydroTable for HUC {huc} Branch {branch}')
 
         ht_branch_path = join(huc_dir, 'branches', str(branch), f'hydroTable_{branch}.csv')
-        ht_df = pd.read_csv(ht_branch_path, low_memory=False, engine="pyarrow")
+        ht_df = pd.read_csv(ht_branch_path, engine="pyarrow")
         ht_df = ht_df.drop_duplicates(subset=['HydroID', 'stage'], keep='first').reset_index(drop=True)
         ht_df[cols_int] = ht_df[cols_int].astype(int)
 
@@ -271,7 +271,8 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
 
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    setup_file_logger(log_dir, "subdiv_src_nonmonotonic_src_adjustment")
+    log_file_prefix = "subdiv_src_nonmonotonic_src_adjustment"
+    setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start of processing nonmonotonic adjs")
     logging.debug('START TIME: ' + str(begin_time))
     logging.debug('#########################################################')
@@ -293,6 +294,7 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
         logging.debug('END TIME: ' + str(end_time) + '\n')
         tot_run_time = end_time - begin_time
         logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

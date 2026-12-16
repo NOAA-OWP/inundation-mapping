@@ -9,6 +9,7 @@ import traceback
 import warnings
 
 # from concurrent.futures import ProcessPoolExecutor
+from collections import defaultdict
 from datetime import datetime
 from os.path import join
 
@@ -18,7 +19,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 from heal_bridges_osm import flow_lookup, flows_from_hydrotable
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 from utils.io import write_geodataframe
 from utils.shared_functions import get_huc_vars
 
@@ -28,187 +29,148 @@ warnings.simplefilter(action='ignore', category=FutureWarning)
 
 load_dotenv('/foss_fim/src/bash_variables.env')
 
-USGS_DTYPES = {
-    'location_id': "string",
-    'nws_lid': "string",
-    'feature_id': int,
-    'HydroID': int,
-    'levpa_id': "string",
-    'dem_elevation': float,
-    'dem_adj_elevation': float,
-    'order_': "string",
-    'LakeID': object,
-    'HUC8': "string",
-    'snap_distance': float,
-}
+# Sets specific column types as overrides, but defaults to string on the rest
+USGS_DTYPES = defaultdict(lambda: "string", {
+    'feature_id': "Int32",
+    'HydroID': "Int32",
+    'dem_elevation': "Float32",
+    'dem_adj_elevation': "Float32",
+})
 
-HYDROTABLE_DTYPES = {
-    'HydroID': int,
-    'branch_id': int,
-    'feature_id': int,
-    'NextDownID': int,
-    'order_': int,
-    'Number of Cells': int,
-    'SurfaceArea (m2)': float,
-    'BedArea (m2)': float,
-    'TopWidth (m)': float,
-    'LENGTHKM': float,
-    'AREASQKM': float,
-    'WettedPerimeter (m)': float,
-    'HydraulicRadius (m)': float,
-    'WetArea (m2)': float,
-    'Volume (m3)': float,
-    'SLOPE': float,
-    'ManningN': float,
-    'stage': float,
-    'default_discharge_cms': float,
-    'default_Volume (m3)': float,
-    'default_WetArea (m2)': float,
-    'default_HydraulicRadius (m)': float,
-    'default_ManningN': float,
-    'calb_applied': bool,
-    'last_updated': "string",
-    'submitter': "string",
-    'obs_source': "string",
-    'precalb_discharge_cms': float,
-    'calb_coef_usgs': float,
-    'calb_coef_spatial': float,
-    'calb_coef_final': float,
-    'HUC': int,
-    'LakeID': int,
-    'subdiv_applied': bool,
-    'channel_n': float,
-    'overbank_n': float,
-    'subdiv_discharge_cms': float,
-    'discharge_cms': float,
-}
+# Sets specific column types as overrides, but defaults to string on the rest.
+# Only adding overrides to columns that have logic or specific forced type changes.
+HYDROTABLE_DTYPES = defaultdict(lambda: "string", {
+    'HydroID': "Int32",
+    'branch_id': "Int32",
+    'feature_id': "Int32",
+    'NextDownID': "Int32",
+    'order_': "Int16",
+    'Number of Cells': "Int32",
+    'SurfaceArea (m2)': "Float32",
+    'BedArea (m2)': "Float32",
+    'TopWidth (m)': "Float32",
+    'LENGTHKM': "Float32",
+    'AREASQKM': "Float32",
+    'WettedPerimeter (m)': "Float32",
+    'HydraulicRadius (m)': "Float32",
+    'WetArea (m2)': "Float32",
+    'Volume (m3)': "Float32",
+    'SLOPE': "Float32",
+    'ManningN': "Float32",
+    'stage': "Float32",
+    'default_discharge_cms': "Float32",
+    'default_Volume (m3)': "Float32",
+    'default_WetArea (m2)': "Float32",
+    'default_HydraulicRadius (m)': "Float32",
+    'default_ManningN': "Float32",
+    # 'calb_applied': "boolean",  # Let is come in a string
+    'precalb_discharge_cms': "Float32",
+    'calb_coef_usgs': "Float32",
+    'calb_coef_spatial': "Float32",
+    'calb_coef_final': "Float32",
+    # 'HUC': int,  # let it be a string and it will keep zero padding
+    # 'subdiv_applied': "boolean",  # Let is come in a string
+    'channel_n': "Float32",
+    'overbank_n': "Float32",
+    'subdiv_discharge_cms': "Float32",
+    'discharge_cms': "Float32",
+})
 
-SRC_CROSSWALKED_DTYPES = {
-    'branch_id': int,
-    'HydroID': int,
-    'feature_id': int,
-    'Stage': float,
-    'Number of Cells': int,
-    'SurfaceArea (m2)': float,
-    'BedArea (m2)': float,
-    'Volume (m3)': float,
-    'SLOPE': float,
-    'LENGTHKM': float,
-    'AREASQKM': float,
-    'ManningN': float,
-    'NextDownID': int,
-    'order_': int,
-    'TopWidth (m)': float,
-    'WettedPerimeter (m)': float,
-    'WetArea (m2)': float,
-    'HydraulicRadius (m)': float,
-    'Discharge (m3s-1)': float,
-    'bankfull_flow': float,
-    'Stage_bankfull': float,
-    'BedArea_bankfull': float,
-    'Volume_bankfull': float,
-    'HRadius_bankfull': float,
-    'SurfArea_bankfull': float,
-    'bankfull_proxy': "string",
-    'Volume_chan (m3)': float,
-    'BedArea_chan (m2)': float,
-    'WettedPerimeter_chan (m)': float,
-    'Volume_obank (m3)': float,
-    'BedArea_obank (m2)': float,
-    'WettedPerimeter_obank (m)': float,
-    'channel_n': float,
-    'overbank_n': float,
-    'subdiv_applied': bool,
-    'WetArea_chan (m2)': float,
-    'HydraulicRadius_chan (m)': float,
-    'Discharge_chan (m3s-1)': float,
-    'Velocity_chan (m/s)': float,
-    'WetArea_obank (m2)': float,
-    'HydraulicRadius_obank (m)': float,
-    'Discharge_obank (m3s-1)': float,
-    'Velocity_obank (m/s)': float,
-    'Discharge (m3s-1)_subdiv': float,
-}
+# Sets specific column types as overrides, but defaults to string on the rest
+# Most of thes can likely be left at nullable string, unless we want to use logic on those columns here
+SRC_CROSSWALKED_DTYPES = defaultdict(lambda: "string", {
+    'branch_id': "Int32",
+    'HydroID': "Int32",
+    'feature_id': "Int32",
+    'Stage': "Float32",
+    'Number of Cells': "Int32",
+    'SurfaceArea (m2)': "Float32",
+    'BedArea (m2)': "Float32",
+    'Volume (m3)': "Float32",
+    'SLOPE': "Float32",
+    'LENGTHKM': "Float32",
+    'AREASQKM': "Float32",
+    'ManningN': "Float32",
+    'NextDownID': "Int32",
+    'order_': "Int16",
+    'TopWidth (m)': "Float32",
+    'WettedPerimeter (m)': "Float32",
+    'WetArea (m2)': "Float32",
+    'HydraulicRadius (m)': "Float32",
+    'Discharge (m3s-1)': "Float32",
+    'bankfull_flow': "Float32",
+    'Stage_bankfull': "Float32",
+    'BedArea_bankfull': "Float32",
+    'Volume_bankfull': "Float32",
+    'HRadius_bankfull': "Float32",
+    'SurfArea_bankfull': "Float32",
+    'Volume_chan (m3)': "Float32",
+    'BedArea_chan (m2)': "Float32",
+    'WettedPerimeter_chan (m)': "Float32",
+    'Volume_obank (m3)': "Float32",
+    'BedArea_obank (m2)': "Float32",
+    'WettedPerimeter_obank (m)': "Float32",
+    'channel_n': "Float32",
+    'overbank_n': "Float32",
+    # 'subdiv_applied': "boolean",   # Let is come in a string
+    'WetArea_chan (m2)': "Float32",
+    'HydraulicRadius_chan (m)': "Float32",
+    'Discharge_chan (m3s-1)': "Float32",
+    'Velocity_chan (m/s)': "Float32",
+    'WetArea_obank (m2)': "Float32",
+    'HydraulicRadius_obank (m)': "Float32",
+    'Discharge_obank (m3s-1)': "Float32",
+    'Velocity_obank (m/s)': "Float32",
+    'Discharge (m3s-1)_subdiv': "Float32",
+})
 
-RAS_DTYPES = {
-    'location_id': "string",
-    'nws_lid': "string",
-    'feature_id': int,
-    'HydroID': int,
-    'levpa_id': "string",
-    'dem_elevation': float,
-    'dem_adj_elevation': float,
-    'order_': "string",
-    'LakeID': object,
-    'HUC8': "string",
-    'snap_distance': float,
-}
+# Sets specific column types as overrides, but defaults to string on the rest
+RAS_DTYPES = defaultdict(lambda: "string", {
+    'feature_id': "Int32",
+    'HydroID': "Int32",
+    'dem_elevation': "Float32",
+    'dem_adj_elevation': "Float32",
+    'snap_distance': "Float32",
+})
 
-BRIDGE_DTYPES = {
-    'osmid': int,
-    'name': "string",
-    'threshold_hand': float,
-    'threshold_hand_75': float,
-    'has_lidar_tif': "string",
-    'feature_id': int,
-    'HydroID': int,
-    'order_': "string",
-    'branch': "string",
-    'mainstem': int,
-    'geometry': object,
-}
+# As this is being loaded by Parquet, it has to use the default dict a bit different
+BRIDGE_DTYPES = defaultdict(lambda: "string", {
+    'osmid': "Int32",
+    'threshold_hand': "Float32",
+    'threshold_hand_75': "Float32",
+    'feature_id': "Int32",
+    'HydroID': "Int32",
+    'mainstem': "Int32",
+#     'geometry': object,
+})
 
-ROAD_DTYPES = {
-    'osmid': "string",
-    'highway': "string",
-    'name': "string",
-    'huc8': "string",
-    'osmid_catchid': "string",
-    'HydroID': "string",
-    'feature_id': "string",
-    'order_': "string",
-    'branch': "string",
-    'threshold_hand': float,
-    'threshold_discharge': float,
-    'threshold_hand_ft': float,
-    'threshold_discharge_cfs': float,
-}
+# Sets specific column types as overrides, but defaults to string on the rest
+ROAD_DTYPES = defaultdict(lambda: "string", {
+    'threshold_hand': "Float32",
+    'threshold_discharge': "Float32",
+    'threshold_hand_ft': "Float32",
+    'threshold_discharge_cfs': "Float32",
+})
 
-BUILDING_DTYPES = {
-    'UUID': "string",
-    'HEIGHT': float,
-    'OCC_CLS': "string",
-    'SOURCE': "string",
-    'VAL_METHOD': "string",
-    'huc8': "string",
-    'HydroID': "string",
-    'feature_id': "string",
-    'branch': "string",
-    'threshold_hand': float,
-    'threshold_discharge': float,
-    'threshold_hand_ft': float,
-    'threshold_discharge_cfs': float,
-}
-
+# Sets specific column types as overrides, but defaults to string on the rest
+BUILDING_DTYPES = defaultdict(lambda: "string", {
+    'HEIGHT': "Float32",
+    'threshold_hand': "Float32",
+    'threshold_discharge': "Float32",
+    'threshold_hand_ft': "Float32",
+    'threshold_discharge_cfs': "Float32",
+})
 
 class HucDirectory(object):
 
-    # TODO: Nov 2026: limit_branches does not appear to be used. commented it out for now.
-    # This should also be changed to a safer "context" system with no constructor args
-    # def __init__(self, huc_dir, limit_branches = None):
     def __init__(self, huc_dir):
-        # self.fim_directory = fim_directory
-        # self.huc_dir_path = join(fim_directory, huc_id)
         self.huc_dir_path = huc_dir
-        # self.limit_branches = limit_branches
-
         self.usgs_elev_table_dfs = []
         self.hydrotable_dfs = []
         self.src_cross_dfs = []
         self.ras_elev_table_dfs = []
         self.bridge_pnts_dfs = []
         self.road_fimpact_dfs = []
-        # self.agg_building_fimpact = pd.DataFrame(columns=list(BUILDING_DTYPES.keys()))
         self.building_fimpact_dfs = []
 
     def _is_branch_valid(self, branch_path, branch):
@@ -221,25 +183,9 @@ class HucDirectory(object):
         if os.path.isfile(htable_path):
             is_valid = True
         return is_valid
-
-    # TODO: Nov 2026: limit_branches does not appear to be used. Comment it out for now.
-    #   What was the intent?
-    # Might not even need this anymore with the new load pattern.
+    
+    # Might not even need this anymore after we bolt in a new load pattern.
     def iter_branches(self):
-        # if len(self.limit_branches) > 0:
-        #     for branch in self.limit_branches:
-        #         branch_path = os.path.join(self.huc_dir_path, 'branches', branch)
-        #         if not self._is_branch_valid(branch_path, branch):
-        #             continue
-        #         yield (branch, branch_path)
-
-        # else:
-        #     for branch in sorted(os.listdir(join(self.huc_dir_path, 'branches'))):
-        #         branch_path = os.path.join(self.huc_dir_path, 'branches', branch)
-        #         if not self._is_branch_valid(branch_path, branch):
-        #             continue
-        #         yield (branch, branch_path)
-
         for branch in sorted(os.listdir(join(self.huc_dir_path, 'branches'))):
             branch_path = os.path.join(self.huc_dir_path, 'branches', branch)
             # Double check that the branch has a hydrotable. If not.. the branch is invalid,
@@ -248,29 +194,38 @@ class HucDirectory(object):
                 continue
             yield (branch, branch_path)        
 
+    def load_hydrotables(self, branch_path, branch_id):
+        # Note: We already validated that this file exists for this branch
+        logging.debug(f"Branch {branch_id} : loading branch hydrotable")
+
+        branch_hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
+        branch_hydrotable_df = pd.read_csv(branch_hydrotable_filename, dtype=HYDROTABLE_DTYPES,
+                                           engine="pyarrow", dtype_backend="pyarrow")
+        if branch_hydrotable_df.empty:
+            raise ValueError(f"Branch {branch_id} hydrotable should not be empty")
+        
+        # Pre-sort as it helps with performance on filtering and lambdas later
+        branch_hydrotable_df = branch_hydrotable_df.sort_values(by=["HydroID", "feature_id", "stage"])
+
+        branch_hydrotable_df['branch_id'] = int(branch_id)
+        branch_hydrotable_df['calb_applied'] = branch_hydrotable_df['calb_applied'].fillna("FALSE")
+        if 'subdiv_applied' in branch_hydrotable_df.columns:
+            branch_hydrotable_df['subdiv_applied'] = branch_hydrotable_df['subdiv_applied'].fillna("FALSE")
+        else:
+            branch_hydrotable_df['subdiv_applied'] = "FALSE"
+
+        # Also return it so it can be re-used in joins for other tables being loaded.
+        return branch_hydrotable_df
+
     def aggregate_usgs_elev_table(self, branch_path, branch_id):
         usgs_elev_filename = join(branch_path, 'usgs_elev_table.csv')
         if not os.path.isfile(usgs_elev_filename):
             logging.debug(f"Branch {branch_id} : Skipping loading usgs elev file as file does not exist")
             return
 
+        logging.debug(f"Branch {branch_id} : loading usgs elev file")
         usgs_elev_table = pd.read_csv(usgs_elev_filename, dtype=USGS_DTYPES, engine="pyarrow")
         self.usgs_elev_table_dfs.append(usgs_elev_table)
-
-    # def aggregate_hydrotables(self, branch_path, branch_id):
-    def aggregate_hydrotables(self, branch_id, hydrotable):
-        # hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
-        # if not os.path.isfile(hydrotable_filename):
-        #     return
-
-        # hydrotable = pd.read_csv(hydrotable_filename, dtype=HYDROTABLE_DTYPES, engine="pyarrow")
-        hydrotable['branch_id'] = int(branch_id)
-        hydrotable['calb_applied'] = hydrotable['calb_applied'].fillna(False)
-        if 'subdiv_applied' in hydrotable.columns:
-            hydrotable['subdiv_applied'] = hydrotable['subdiv_applied'].fillna(False)
-        else:
-            hydrotable['subdiv_applied'] = False
-        self.hydrotable_dfs.append(hydrotable)
 
     def aggregate_src_full_crosswalk(self, branch_path, branch_id):
         src_cross_filename = join(branch_path, f'src_full_crosswalked_{branch_id}.csv')
@@ -278,17 +233,18 @@ class HucDirectory(object):
             logging.debug(f"Branch {branch_id} : Skipping loading src full crosswalk as file does not exist")
             return
 
-        src_cross = pd.read_csv(src_cross_filename, dtype=src_crosswalked_dtypes, engine="pyarrow")
+        logging.debug(f"Branch {branch_id} : loading src full crosswalk file")
+        src_cross = pd.read_csv(src_cross_filename, dtype=SRC_CROSSWALKED_DTYPES, engine="pyarrow")
         src_cross['branch_id'] = int(branch_id)
         self.src_cross_dfs.append(src_cross)
 
-    # def aggregate_ras_elev_table(self, branch_path, branch_id):
-    def aggregate_ras_elev_table(self, branch_path):
+    def aggregate_ras_elev_table(self, branch_path, branch_id):
         ras_elev_filename = join(branch_path, 'ras_elev_table.csv')
         if not os.path.isfile(ras_elev_filename):
             # logging.debug(f"Branch {branch_id} : Skipping loading ras elev as file does not exist")
             return
 
+        logging.debug(f"Branch {branch_id} : loading ras elev file")
         ras_elev_table = pd.read_csv(ras_elev_filename, dtype=RAS_DTYPES, engine="pyarrow")
         self.ras_elev_table_dfs.append(ras_elev_table)
 
@@ -298,35 +254,40 @@ class HucDirectory(object):
             # logging.debug(f"Branch {branch_id} : Skipping loading bridge centroids as file does not exist")
             return
 
+        logging.debug(f"Branch {branch_id} : loading bridge centroids file")
         bridge_pnts = gpd.read_parquet(bridge_filename)
-        for col, dtype in BRIDGE_DTYPES.items():
-            bridge_pnts[col] = bridge_pnts[col].astype(dtype)
+        for col in bridge_pnts.columns:
+            if col == bridge_pnts.geometry.name:
+                continue
+            target_dtype = BRIDGE_DTYPES[col]
+            # Optional: guard against empty strings ("") in numeric columns
+            if target_dtype in ("Int32", "Int64", "Float32", "Float64"):
+                bridge_pnts[col] = pd.to_numeric(bridge_pnts[col], errors="coerce")
+
+        # for col, dtype in BRIDGE_DTYPES.items():
+        #     bridge_pnts[col] = bridge_pnts[col].astype(dtype)
         if bridge_pnts.empty:
             logging.warning(
                 f"Possible Error: Branch {branch_id} : bridge points file exists"
                 " for this branch but it is empty"
             )
-
-        # hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
-        # hydrotable = pd.read_csv(hydrotable_filename, dtype=HYDROTABLE_DTYPES, engine="pyarrow")
-        # Get the flows for each stage
+            return
 
         # TODO: Dec 2026: See notes in aggregate_branches_by_huc -> aggregate_building_fimpact about flow_lookup
-
         bridge_pnts = flows_from_hydrotable(bridge_pnts, hydrotable)
         self.bridge_pnts_dfs.append(bridge_pnts)
 
-    # def aggregate_road_fimpacts(self, branch_path, branch_id):
     def aggregate_road_fimpacts(self, branch_path, branch_id, hydrotable):
         fimpact_filename = join(branch_path, f'osm_roads_fimpact_{branch_id}.csv')
         if not os.path.isfile(fimpact_filename):
             logging.debug(f"Branch {branch_id} : Skipping loading roads as file does not exist")
             return
 
+        logging.debug(f"Branch {branch_id} : loading osm roads file")
         fimpact_df = pd.read_csv(fimpact_filename, engine="pyarrow")
         if fimpact_df.empty:
             logging.warning(
-                f"Possible Error: Branch {branch_id} : roads file exists" " for this branch but it is empty"
+                f"Possible Error: Branch {branch_id} : roads file exists for this branch but it is empty"
             )
             return
 
@@ -348,15 +309,17 @@ class HucDirectory(object):
             fimpact_df['threshold_discharge_cfs'] = fimpact_df['threshold_discharge'] * 35.3147
 
             self.road_fimpact_dfs.append(fimpact_df)
-
-    # def aggregate_building_fimpacts(self, branch_path, branch_id):
+        else:
+            logging.debug(f"Branch {branch_id} : There is no road data to process after filtering threshold")
+    
     def aggregate_building_fimpacts(self, branch_path, branch_id, hydrotable):
-        logging.debug(f"buildings for {branch_id} - start")
+        # logging.debug(f"buildings for {branch_id} - start")
         fimpact_filename = join(branch_path, f'buildings_fimpact_{branch_id}.csv')
         if not os.path.isfile(fimpact_filename):
             logging.debug(f"Branch {branch_id} : Skipping loading buildings as file does not exist")
             return
 
+        logging.debug(f"Branch {branch_id} : loading osm buildings file")
         fimpact_df = pd.read_csv(fimpact_filename, engine="pyarrow")
         if fimpact_df.empty:
             logging.warning(
@@ -365,18 +328,18 @@ class HucDirectory(object):
             )
             return
 
-        logging.debug(f"buildings for {branch_id} - after read")
+        # logging.debug(f"buildings for {branch_id} - after read")
         # make sure to remove any building with threshold hand greater than 25m (the max available in HydroTable)
         # these building are assumed to be non-inundated. so no need to process them further.
         fimpact_df = fimpact_df[fimpact_df['threshold_hand'] < 25]
-        logging.debug(f"buildings for {branch_id} - after threshold")
+        # logging.debug(f"buildings for {branch_id} - after threshold")
 
         if not fimpact_df.empty:
             # hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
             # hydrotable = pd.read_csv(hydrotable_filename, dtype=HYDROTABLE_DTYPES, engine="pyarrow")
 
             '''
-            Yes, this code will be slow, not because of np.interp, but because of df.apply() and repeated filtering/sorting inside the loop.
+            The old code will be slow, not because of np.interp, but because of df.apply() and repeated filtering/sorting inside the loop.
             Right now, for every single row in fimpact_df, your code is scanning the entire hydrotable DataFrame (hydroTable.HydroID == hydroid), copying a slice, sorting it, and then running np.interp on a single scalar value.
             You can make this 10x to 100x faster by pre-sorting once and grouping by HydroID so each lookup table is only sliced once and np.interp processes all stages for a given HydroID in a single vectorized call.
             '''
@@ -390,16 +353,13 @@ class HucDirectory(object):
 
             # also adjust for roads and bridges likely too.
 
-            # 1. Pre-sort the entire hydrotable once before the loop
-            hydrotable_sorted = hydrotable.sort_values(by=["HydroID", "feature_id", "stage"])
-
-            # 2. Pre-group into a dictionary of fast NumPy arrays (avoids repeated DataFrame filtering)
+            # Pre-group into a dictionary of fast NumPy arrays (avoids repeated DataFrame filtering)
             lookup_dict = {
                 hydroid: (group["stage"].to_numpy(), group["discharge_cms"].to_numpy())
-                for hydroid, group in hydrotable_sorted.groupby("HydroID", sort=False)
+                for hydroid, group in hydrotable.groupby("HydroID", sort=False)
             }
 
-            # 3. Group fimpact_df by HydroID so np.interp runs on batches of values instead of 1 by 1
+            # Group fimpact_df by HydroID so np.interp runs on batches of values instead of 1 by 1
             results = []
             for hydroid, group in fimpact_df.groupby("HydroID", sort=False):
                 if hydroid in lookup_dict:
@@ -411,10 +371,8 @@ class HucDirectory(object):
 
                 results.append(pd.Series(flows, index=group.index))
 
-            # 4. Assign back cleanly aligned to the original index
+            # Assign back cleanly aligned to the original index
             fimpact_df["threshold_discharge"] = pd.concat(results)
-
-            logging.debug(f"buildings for {branch_id} - after flow lookup")
 
             # Convert stages and dischrages to ft and cfs respectively
             fimpact_df['threshold_hand_ft'] = fimpact_df['threshold_hand'] * 3.28084
@@ -422,8 +380,8 @@ class HucDirectory(object):
 
             # self.building_fimpact_dfs = pd.concat([self.building_fimpact_dfs, fimpact_df])
             self.building_fimpact_dfs.append(fimpact_df)
-
-            logging.debug(f"buildings for {branch_id} - after concat lookup")
+        else:
+            logging.debug(f"Branch {branch_id} : There is no building data to process after filtering threshold")
 
     def agg_function(
         self,
@@ -497,6 +455,7 @@ class HucDirectory(object):
                 agg_src_cross.to_csv(src_crosswalk_file, index=False)
                 logging.debug(f"Saved: {src_crosswalk_file}")
 
+        # Iterate all branches, build up the list of ras2fim df's, and save and let that memory go
         if ras_elev_flag:
             for branch_id, branch_path in self.iter_branches():
                 self.aggregate_ras_elev_table(branch_path, branch_id)
@@ -509,10 +468,10 @@ class HucDirectory(object):
                 agg_ras_elev.to_csv(ras_elev_table_file, index=False)
                 logging.debug(f"Saved: {ras_elev_table_file}")
 
-        # Dec 2026: For now, this is processing each branch one at a time, see notes above about
-        # changing this so the bridge, road, building is already fully processed in run_by_branch
-        # and this simply aggregates. Once that is changed, we can reduce memory needs and
-        # use the same pattern as usgs, ras2fim and crosswalk
+        # bridges, roads and buildings use the hydrotable for addition processing.
+        # This means all need hydrotables in all situtations. But, it is possible to have a roads flag for example
+        # but not the hydrotable flag which would mean load the hydrotable for each branch, process it with the road
+        # data but do not agg and save the hydrotable as it is not needed. More/so of a testing option.
         if any((hydro_table_flag, bridge_flag, road_flag, building_flag)):
             # try catch and its own log file output in error only.
             for branch_id, branch_path in self.iter_branches():
@@ -520,35 +479,28 @@ class HucDirectory(object):
                 # This helps stop reloading the hydrotables per type per branch. ie)  bridges, roads, buildings all use
                 # Not all types need it, but many do.
                 logging.debug("start loading hydrotable")
-                # Note: We already validated that this file exists for this branch
-                branch_hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
-                branch_hydrotable_df = pd.read_csv(branch_hydrotable_filename, dtype=HYDROTABLE_DTYPES, engine="pyarrow")
-                if branch_hydrotable_df.empty:
-                    raise ValueError(f"Branch {branch_id} hydrotable should not be empty")
-                logging.debug("end loading hydrotable")
+                branch_hydrotable_df = self.load_hydrotables(branch_path, branch_id)
 
                 ## Other aggregate funtions can go here
                 # Why still a switch for hydro_table_flag? we might want to test just one thing such
                 # as bridge and not re-agg the ht.
                 if hydro_table_flag:
-                    # self.aggregate_hydrotables(branch_path, branch_id)
-                    logging.debug("start hydrotable agg")
-                    self.aggregate_hydrotables(branch_id, branch_hydrotable_df)
+                    # See note above "any", we do not not automatically need to agg and save the HUC level HT.
+                    self.hydrotable_dfs.append(branch_hydrotable_df)
+
                 if bridge_flag:
                     # self.aggregate_bridge_pnts(branch_path, branch_id)
-                    logging.debug("start bridge agg")
                     self.aggregate_bridge_pnts(branch_path, branch_id, branch_hydrotable_df)
                 if road_flag:
                     # self.aggregate_road_fimpacts(branch_path, branch_id)
-                    logging.debug("start road agg")
                     self.aggregate_road_fimpacts(branch_path, branch_id, branch_hydrotable_df)
                 if building_flag:
                     # self.aggregate_building_fimpacts(branch_path, branch_id)
-                    logging.debug("start building agg")
                     self.aggregate_building_fimpacts(branch_path, branch_id, branch_hydrotable_df)
 
                 logging.debug(f"--- End Processing branch: {branch_id}")
 
+        # Save the aggregated table data
         if hydro_table_flag:
             hydrotable_file = join(self.huc_dir_path, 'hydrotable.csv')
             if os.path.isfile(hydrotable_file):
@@ -570,10 +522,10 @@ class HucDirectory(object):
                     "branch_id": int,
                     "feature_id": "string",
                     "HydroID": "string",
-                    "stage": float,
-                    "discharge_cms": float,
+                    "stage": "Float32",
+                    "discharge_cms": "Float32",
                     "SurfaceArea (m2)": int,
-                    "LakeID": int,
+                    "LakeID": "string",
                 }
                 htable_req_cols = [
                     "HUC",
@@ -700,29 +652,30 @@ def aggregate_by_huc(
     assert os.path.isdir(huc_dir), f'{huc_dir} is not a valid directory'
 
     ## -------- Set up logging -------------
-    file_name = "agg_by_huc_"
+    log_file_prefix = "agg_by_huc_"
     if usgs_elev_flag:
-        file_name += "_elev"
+        log_file_prefix += "_elev"
     if hydro_table_flag:
-        file_name += "_hydro"
+        log_file_prefix += "_hydro"
     if src_cross_flag:
-        file_name += "_src_cross"
+        log_file_prefix += "_src_cross"
     if ras_elev_flag:
-        file_name += "_ras"
+        log_file_prefix += "_ras"
     if bridge_flag:
-        file_name += "_bridge"
+        log_file_prefix += "_bridge"
     if road_flag:
-        file_name += "_road"
+        log_file_prefix += "_road"
     if building_flag:
-        file_name += "_building"
+        log_file_prefix += "_building"
 
     local_vals = locals()
 
-    log_dir = os.path.join(huc_dir, "logs", "agg_by_huc")
+    log_dir = os.path.join(huc_dir, "logs")
     if not os.path.isdir(log_dir):
         os.makedirs(log_dir)
-    log_file = setup_file_logger(log_dir, file_name)
+    # log_file = setup_file_logger(log_dir, log_file_name)
     # print(f"Aggregate branches to huc logs saved to {log_file}")
+    setup_file_logger(log_dir, log_file_prefix)    
 
     overall_start_dt = datetime.now(dt.timezone.utc)
     logging.info(f"Agg branches to huc Started: {overall_start_dt.strftime("%m/%d/%Y %H:%M:%S")}")
@@ -731,9 +684,7 @@ def aggregate_by_huc(
     # get hucnumber
     huc_id = os.path.basename(os.path.normpath(huc_dir))
     try:
-        logging.debug("start hucDir")
         huc_dir_obj = HucDirectory(huc_dir)
-        logging.debug("after hucDir - before agg_function")
         huc_dir_obj.agg_function(
             usgs_elev_flag,
             hydro_table_flag,
@@ -744,7 +695,6 @@ def aggregate_by_huc(
             building_flag,
             huc_id,
         )
-        logging.debug("after agg_function")
     except Exception:
         logging.critical("-----------------------")
         logging.critical(f" huc_id {huc_id} has an error in aggregate branches to huc.")
@@ -757,6 +707,7 @@ def aggregate_by_huc(
             f"Agg branches to huc ended: {overall_end_dt.strftime('%m/%d/%Y %H:%M:%S')}"
             f"  - Duration: {str(duration).split('.')[0]}"
         )
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

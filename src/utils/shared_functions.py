@@ -381,6 +381,15 @@ def cleanup_log_error_warnings_files(log_file_dir, log_file_name_prefix):
             - /outputs/mylogs/pull_osm_bridges_20250925_1842-errors.log
 
     '''
+    # Remove empty error files
+    for file in Path(log_file_dir).glob(f"{log_file_name_prefix}*-errors.log"):
+        if file.is_file() and file.stat().st_size == 0:
+            file.unlink()  # Deletes the file
+
+    for file in Path(log_file_dir).glob(f"{log_file_name_prefix}*-warnings.log"):
+        if file.is_file() and file.stat().st_size == 0:
+            file.unlink()  # Deletes the file
+
 
 # #################################
 # Multi proc tools

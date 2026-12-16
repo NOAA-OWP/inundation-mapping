@@ -553,7 +553,8 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
         )
         raise ValueError(msg)
 
-    log_file_path = sf.setup_file_logger(output_dir, "combine_final_outputs")
+    log_file_prefix = "combine_final_outputs"
+    log_file_path = sf.setup_file_logger(output_dir, log_file_prefix)
     is_logging_loaded = True
 
     print('\n==================================================================\n')
@@ -633,6 +634,7 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
 
         logging.info("")
         logging.info('Successfully combined CatFIM outputs into new files in the output directory.')
+        sf.cleanup_log_error_warnings_files(output_dir, log_file_prefix)  # removes empty error/warning files
         print('\n==================================================================\n')
 
     except Exception as ex:

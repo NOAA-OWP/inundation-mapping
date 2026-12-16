@@ -16,7 +16,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 
 
 stage_interval = float(os.getenv('stage_interval_meters'))
@@ -311,7 +311,7 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
         catchment_gdf = catchment_gdf0.drop_duplicates(subset=['HydroID'], keep='first')
         lakeID_df = catchment_gdf[['HydroID', 'LakeID']].drop_duplicates(subset=['HydroID'])
         # Read src tables
-        src_df = pd.read_csv(src_all_branches_path[isrc], low_memory=False, engine="pyarrow")
+        src_df = pd.read_csv(src_all_branches_path[isrc], engine="pyarrow")
 
         # TODO: Nov 2026: Research: Why are we merging a two column df to the original?
         # For now.. we will keep the incoming lakeid column and drop the other.
@@ -671,7 +671,8 @@ def process_longitudinal_flow_adjustment(huc_dir):
     """
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    setup_file_logger(log_dir, "longitudinal_filter")
+    log_file_prefix = "longitudinal_filter"
+    setup_file_logger(log_dir, log_file_prefix)
     begin_time = dt.datetime.now(dt.timezone.utc)
 
     logging.debug('START TIME: ' + str(begin_time))
@@ -689,6 +690,7 @@ def process_longitudinal_flow_adjustment(huc_dir):
     logging.debug('END TIME: ' + str(end_time))
     tot_run_time = end_time - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time).split('.')[0])
+    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

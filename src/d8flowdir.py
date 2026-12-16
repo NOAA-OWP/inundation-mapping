@@ -25,7 +25,8 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
 
         # Set wbt envs
         wbt = whitebox.WhiteboxTools()
-        wbt.verbose = False
+        # wbt.verbose = False
+        wbt.verbose = True
 
         # For both flowdir and slope, we need to do d8 calcs, its just a matter if we save the flowdir file,
         # slope file or both.
@@ -34,13 +35,29 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         tmp_pntr_path = Path(os.path.join(tmp_folder, f"dem_d8_wbt_pntr_{tmp_file_name}"))
         tmp_pntr_path.unlink(missing_ok=True)  # In case residue exists
 
+        # ---------------------------------------------
+        # Create the fill depression tif
+        wbt_logs = []
         tmp_dem_flat_fixed = Path(os.path.join(tmp_folder, f"dem_d8_flat_fixed_{tmp_file_name}"))
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
-        wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True, flat_increment=0.0001)
+        ret = wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
+                                   callback=wbt_logs.append)
+        if ret != 0 or not os.path.exists(tmp_dem_flat_fixed):
+            raise RuntimeError(f"Whitebox failed while creating {tmp_dem_flat_fixed}."
+                               f" (return code {ret}): {' '.join(wbt_logs)}")
 
-        wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False)
+        # ---------------------------------------------
+        wbt_logs = []
+        # Create the d8 direction pointer tif
+        ret = wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False, callback=wbt_logs.append)
+        if ret != 0 or  not os.path.exists(tmp_pntr_path):
+            raise RuntimeError(f"Whitebox failed while creating {tmp_pntr_path}."
+                               f" (return code {ret}): {' '.join(wbt_logs)}")
 
+
+        # ---------------------------------------------
+        # Reload temp pointer file, cleanup values and mapping and resave if applicable
         with rasterio.open(tmp_pntr_path) as p_src:
             pntr_arr = p_src.read(1)
             pntr_profile = p_src.profile.copy()
@@ -53,7 +70,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         for wbt_val, td_val in WHITEBOX_TO_TAUDEM_GRID_MAPPING.items():
             taudem_arr[pntr_arr == wbt_val] = td_val
 
-        if out_flow_dir_path != "":
+        if out_flow_dir_path != "":  # depending on input args, we may/may not want to save the d8 flow file.
             # TODO Dec 2026: Can we change to tiled, managed block sizes and zstd? Saves on file size and data sizes
             # currently we are not tiled and block size, for 05030104, 'blockxsize': 3053, 'blockysize': 1
             #     dtype=rasterio.int16,
@@ -71,14 +88,25 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
                 dst.write(taudem_arr, 1)
 
         # ====================
-        # sd8 (slope) file
+        # sd8 (slope) file. It does need a new d8 pointer file, even if we are only calc slopes.
         if out_d8_slope_path != "":
 
             tmp_dem_max_drop = Path(os.path.join(tmp_folder, f"dem_d8_max_drop_{tmp_file_name}"))
             tmp_dem_max_drop.unlink(missing_ok=True)  # In case residue exists
 
-            wbt.max_downslope_elev_change(dem=dem_path, output=tmp_dem_max_drop)
+            wbt_logs = []
+            ret = wbt.max_downslope_elev_change(dem=dem_path, output=tmp_dem_max_drop, callback=wbt_logs.append)
 
+            if ret != 0:
+                raise RuntimeError(f"Whitebox failed while creating {tmp_dem_max_drop}."
+                                f" (return code {ret}): {' '.join(wbt_logs)}")
+
+            if not os.path.exists(tmp_dem_max_drop):
+                raise RuntimeError(f"Whitebox failed to generate {tmp_dem_max_drop}. Possible memory overload."
+                                "Research required.")
+
+            # ---------------------------------------------
+            # Reload temp slope file, cleanup values and mapping and resave
             with rasterio.open(tmp_dem_max_drop) as md_src:
                 drop_arr = md_src.read(1)
                 dx, dy = md_src.res

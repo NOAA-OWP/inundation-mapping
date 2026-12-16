@@ -86,7 +86,8 @@ def catfim_post_processing(output_folder):
         # ---------------------
         # Create a post-processing logger (temp folder may be shared with pre-processing)
         temp_folder = os.path.join(output_folder, "temp")
-        log_file_path = sf.setup_file_logger(temp_folder, "catfim_post_processing")
+        log_file_prefix = "catfim_post_processing"
+        log_file_path = sf.setup_file_logger(temp_folder, log_file_prefix)
         is_logging_loaded = True
 
         logging.info(f"Begin CatFIM post-processing for {catfim_type_name} at {dt_string} (UTC)")
@@ -292,6 +293,7 @@ def catfim_post_processing(output_folder):
         duration_msg = sf.calculate_duration_msg(overall_start_time)
         logging.info(f"End CatFIM post-processing - {duration_msg}")
         logging.info("")
+        sf.cleanup_log_error_warnings_files(temp_folder, log_file_prefix)  # removes empty error/warning files
         print("================================")
         print("")
 

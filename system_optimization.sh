@@ -78,9 +78,9 @@ export GDAL_CACHEMAX=128  # Optimized for files < 100 MiB
 # ==============================================================================
 # --- FILE I/O OPTIMIZATION FOR NETWORK MOUNTS (EFS/NFS) (and Parallel Worker Mounts) ---
 # This helps with network shared EFS calls.
-# CHANGED: 'YES' completely blocks chatty filesystem directory scans across network mounts
+# CHANGED: 'YES/EMPTY_DIR' completely blocks chatty filesystem directory scans across network mounts
 # Skip Slow Directory Scans
-export GDAL_DISABLE_READDIR_ON_OPEN=YES
+export GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 export OGR_DISABLE_READDIR_ON_OPEN=YES
 
 # =====================================================================

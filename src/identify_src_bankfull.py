@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 
 
 sns.set_theme(style="whitegrid")
@@ -335,8 +335,9 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
 
     ## initiate log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
+    log_file_prefix = "identify_src_bankfull"
     # log_file_path = setup_file_logger(log_dir, "identify_src_bankfull")
-    setup_file_logger(log_dir, "identify_src_bankfull")
+    setup_file_logger(log_dir, log_file_prefix)
 
     logging.debug("Start Identify Src Bankfull")
     print('This may take a few minutes...')
@@ -397,6 +398,7 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
         logging.debug('END TIME: ' + str(end_time))
         tot_run_time = end_time - begin_time
         logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

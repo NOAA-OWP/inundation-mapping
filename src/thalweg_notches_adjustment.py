@@ -14,7 +14,7 @@ from os.path import join
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 
 
 # -------------------------------------------------------
@@ -155,7 +155,7 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f'Adjusting Thalweg Notches in SRC for HUC {huc} Branch: {branch}')
 
-        src_df = pd.read_csv(src_file_path, low_memory=False, engine="pyarrow")
+        src_df = pd.read_csv(src_file_path, engine="pyarrow")
 
         src_df1 = src_df.copy()
         prethalweg_discharge = src_df1['Discharge (m3s-1)']
@@ -224,7 +224,7 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
         # log_text += f'Adjusting Thalweg Notches in hydroTable for HUC {huc} Branch {branch}'
 
         # ht_branch_path = join(fim_huc_dir, 'branches', str(branch), f'hydroTable_{branch}.csv')
-        # ht_df = pd.read_csv(ht_branch_path, low_memory=False, engine="pyarrow")
+        # ht_df = pd.read_csv(ht_branch_path, engine="pyarrow")
         # ht_df = ht_df.drop_duplicates(subset=['HydroID', 'stage'], keep='first').reset_index(drop=True)
         # ht_df[cols_int] = ht_df[cols_int].astype(int)
 
@@ -289,13 +289,15 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
     """
     # Set up log file
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    setup_file_logger(log_dir, "thalweg_notches_adjustment")
+    log_file_prefix = "thalweg_notches_adjustment"
+    setup_file_logger(log_dir, log_file_prefix)
     
     try:
         stage_interval = 0.3048  # float(os.getenv('stage_interval_meters'))
 
         huc = os.path.basename(os.path.normpath(huc_dir))
         apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval)
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
     except Exception:
         # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"

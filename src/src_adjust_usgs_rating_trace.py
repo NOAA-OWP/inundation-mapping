@@ -8,7 +8,7 @@ from multiprocessing import Pool
 import geopandas as gpd
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 from src_roughness_optimization import update_rating_curve
 from tools.tools_shared_functions import filter_usgs_by_acceptance_criteria
 from utils.shared_functions import check_file_age
@@ -57,13 +57,17 @@ def create_usgs_rating_database(
     start_time = dt.datetime.now()
     logging.info('Reading USGS rating curve from csv...')
     logging.debug('Processing database for USGS flow/WSE at NWM flow recur intervals...')
+
     col_usgs = ["location_id", "flow", "stage", "elevation_navd88"]
+    # usgs_rc_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
     usgs_rc_df = pd.read_csv(
-        usgs_rc_filepath, dtype={'location_id': object}, usecols=col_usgs, engine="pyarrow"
-    )  # , nrows=30000)
+        usgs_rc_filepath, dtype={'location_id': "string"}, usecols=col_usgs,
+    )  # , nrows=30000, engine="pyarrow")    
     logging.debug('Duration (read usgs_rc_csv): {}'.format(dt.datetime.now() - start_time))
 
-    acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': object}, engine="pyarrow")
+    # usgs_sites_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
+    # acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': "string"}, engine="pyarrow")
+    acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': "string"})
     acceptable_sites_filt = filter_usgs_by_acceptance_criteria(acceptable_sites)
     location_ids_to_keep = acceptable_sites_filt['location_id'].drop_duplicates().tolist()
 
@@ -491,7 +495,8 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     begin_time = dt.datetime.now()
     # Create log file for processing records
-    setup_file_logger(log_dir, "usgs_rc_src_adjust")
+    log_file_prefix = "usgs_rc_src_adjust"
+    setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start USGS rating curve adj")
     # print(f"Logs will be saved to {log_file_path}")
     logging.debug('START TIME: ' + str(begin_time))
@@ -506,7 +511,9 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
 
     logging.debug('Reading USGS gage HAND elevation from usgs_elev_table.csv file...')
     usgs_elev_df = pd.read_csv(
-        os.path.join(huc_dir, csv_name), dtype={'location_id': object, 'levpa_id': object}, engine="pyarrow"
+        os.path.join(huc_dir, csv_name), dtype={'location_id': "string",
+                                                 'levpa_id': "string",
+                                                 'nws_data_huc': "string"}, engine="pyarrow"
     )
 
     if usgs_elev_df.empty:
@@ -537,6 +544,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
     logging.debug('END TIME: ' + str(end_time))
     tot_run_time = end_time - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

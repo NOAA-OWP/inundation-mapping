@@ -14,7 +14,7 @@ import rasterio
 from dotenv import load_dotenv
 
 import utils.shared_variables as sv
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 from src_roughness_optimization import update_rating_curve
 from utils.io import write_geodataframe
 
@@ -342,7 +342,8 @@ def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     begin_time = dt.datetime.now()
     # Create log file for processing records
-    setup_file_logger(log_dir, "src_adjust_spatial_obs")
+    log_file_prefix = "src_adjust_spatial_obs"
+    setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start src adjust spatial obs")
     ## Create log file for processing records
 
@@ -380,6 +381,7 @@ def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
     end_time = dt.datetime.now()
     tot_run_time = end_time - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

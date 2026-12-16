@@ -630,7 +630,6 @@ def __subset_hydroTable_to_forecast(
                     'submitter': object,
                     'obs_source': object,
                 },
-                low_memory=False,
                 usecols=htable_req_cols,
                 engine="pyarrow"
             )

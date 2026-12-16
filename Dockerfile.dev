@@ -155,8 +155,10 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 RUN echo "++++++++++++++++++++++++++++++++++++++++++++++" \
     && echo "Stage 2: Apt downloads and setup: $(date)"
 
-# System Packages, Runtime Utilities, and C++ Compilers (Must be before uv installs)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# System Packages, Runtime Utilities, and C++ Compilers
+# RUN apt-get update && apt-get install -y \
+RUN apt-get -o Acquire::Retries=3 update && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     # --- Permanent Runtime Utilities ---
     curl \
     time \

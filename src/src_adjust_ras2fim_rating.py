@@ -9,7 +9,7 @@ from multiprocessing import Pool
 
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger
+from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
 from src_roughness_optimization import update_rating_curve
 from utils.shared_functions import check_file_age
 from utils.shared_variables import DOWNSTREAM_THRESHOLD
@@ -325,7 +325,8 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
 
     ## Create output dir for log and ras2fim rc database
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    log_file_path = setup_file_logger(log_dir, "ras2fim_rc_src_adjust")
+    log_file_prefix = "ras2fim_rc_src_adjust"
+    log_file_path = setup_file_logger(log_dir, log_file_prefix)
     logging.info("Start src adjust ras2fim rating")
     print(f"Logs will be saved to {log_file_path}")
     logging.debug('START TIME: ' + str(begin_time))
@@ -378,6 +379,7 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
     logging.debug('END TIME: ' + str(end_time))
     tot_run_time = end_time - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':
