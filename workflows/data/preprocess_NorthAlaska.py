@@ -5,9 +5,8 @@ Workflow orchestrator for North Alaska preprocessing.
 Processes Fairbanks and Juneau regions across four discrete stages:
   1. DGGS IFSAR DEM extraction, mosaicing, and clipping
   2. Watershed Boundary Dataset (WBD) regional subsetting and projection
-  3. NHDPlus hydrography vector ingestion, filtering, and headwater derivation
-  4. FEMA NFHL hazard layer acquisition
-
+  3. FEMA NFHL hazard layer acquisition
+  4. NHDPlus hydrography vector ingestion, filtering, and headwater derivation (once, for all regions)
 ------------------------
 
 This script produces data for North Alaska and is part of the workflow for Alaska.
@@ -210,11 +209,9 @@ def main():
         print("(4/4) Running hydrography preprocessing for all North Alaska regions...")
         preprocess_nhdplus(
             region="Alaska",
-            hucs=[huc for region_hucs in NORTH_ALASKA_REGIONS.values() for huc in region_hucs],
             target_crs_number=args.target_crs_number,
             inputs_dir=args.inputs_dir,
             reference_fabric_file=args.reference_fabric_file,
-            date=args.date,
             subset_to_region=False,
         )
     else:

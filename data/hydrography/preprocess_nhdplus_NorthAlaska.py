@@ -17,14 +17,7 @@ from data.derive_headwaters import findHeadWaterPoints
 
 
 def preprocess_nhdplus(
-    region,
-    hucs,
-    target_crs_number,
-    inputs_dir,
-    reference_fabric_file,
-    date,
-    subset_to_region=True,
-    output_dir=None,
+    region, target_crs_number, inputs_dir, reference_fabric_file, subset_to_region=True, output_dir=None
 ):
     """
     Preprocess NHDPlus / reference hydrofabric vector datasets for a region.
@@ -33,16 +26,12 @@ def preprocess_nhdplus(
     -----------
     region : str
         Region identifier used in output file names (e.g., 'Alaska', 'Fairbanks', 'Juneau').
-    hucs : list of str
-        Target HUC8 IDs for reference.
     target_crs_number : str or int
         Target EPSG projection number (e.g., '3338').
     inputs_dir : str
         Base inputs directory containing reference layers.
     reference_fabric_file : str
         Path to input shared reference hydrofabric GPKG file.
-    date : str
-        Run date identifier.
     subset_to_region : bool
         If True (default), keep only features that intersect the region's WBD HUC8s
         (requires WBD_{region}_{crs}.gpkg). If False, keep the whole reference fabric,
@@ -135,13 +124,6 @@ def main():
         "-r", "--region", type=str, required=True, help="Region identifier (e.g., 'Fairbanks', 'Juneau')"
     )
     parser.add_argument(
-        "-u",
-        "--hucs",
-        nargs="+",
-        required=True,
-        help="Space-separated list of target HUC8 IDs (e.g., -u 19080306 19080307)",
-    )
-    parser.add_argument(
         "-i",
         "--inputs_dir",
         type=str,
@@ -163,17 +145,12 @@ def main():
         default="3338",
         help="Target EPSG projection number (default: 3338)",
     )
-    parser.add_argument(
-        "-d", "--date", type=str, required=True, help="Run identifier date string (e.g., 20261026)"
-    )
 
     args = parser.parse_args()
 
     preprocess_nhdplus(
         region=args.region,
-        hucs=args.hucs,
         target_crs_number=args.target_crs_number,
         inputs_dir=args.inputs_dir,
         reference_fabric_file=args.reference_fabric_file,
-        date=args.date,
     )
