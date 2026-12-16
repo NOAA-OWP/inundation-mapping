@@ -107,3 +107,15 @@ USGS_CALB_TRACE_DIST = 8.0  # distance in km to walk the network and perform USG
 DOWNSTREAM_THRESHOLD = 8.0  # distance in km to propogate new roughness values downstream (group mean)
 ROUGHNESS_MAX_THRESH = 0.8  # max allowable adjusted roughness value (void values larger than this)
 ROUGHNESS_MIN_THRESH = 0.001  # min allowable adjusted roughness value (void values smaller than this)
+
+# Map Whitebox default (1-128) -> TauDEM (1-8)
+WHITEBOX_TO_TAUDEM_GRID_MAPPING = {
+    2: 1,  # East
+    1: 2,  # Northeast
+    128: 3,  # North
+    64: 4,  # Northwest
+    32: 5,  # West
+    16: 6,  # Southwest
+    8: 7,  # South
+    4: 8,  # Southeast
+}

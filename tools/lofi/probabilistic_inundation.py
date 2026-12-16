@@ -16,11 +16,10 @@ from scipy.interpolate import make_interp_spline
 from scipy.stats import weibull_min
 from shapely.geometry import shape
 
-from utils.io import write_geodataframe
-from utils.shared_functions import is_local_path, s3_or_local_path_exists, use_pandas_3_behavior
+from src.utils.io import write_geodataframe
+from src.utils.shared_functions import is_local_path, s3_or_local_path_exists
 
 
-@use_pandas_3_behavior()
 def get_fim_probability_distributions(
     posterior_dist: Optional[pd.DataFrame] = None, huc: Optional[int] = None, magnitude: Optional[int] = 2
 ) -> tuple[weibull_min, weibull_min, weibull_min]:
@@ -80,7 +79,6 @@ def get_fim_probability_distributions(
     return channel_dist, obank_dist, slope_dist
 
 
-@use_pandas_3_behavior()
 def generate_streamflow_percentiles(ensemble_streamflow, params_weibull, percentiles):
     """Vectorize the computation of weibull distribution
 
@@ -131,7 +129,6 @@ def generate_streamflow_percentiles(ensemble_streamflow, params_weibull, percent
     return perc_df.loc[mask]
 
 
-@use_pandas_3_behavior()
 def compute_manning_subdivision(df_src, eps=1e-5):
     # Extract columns as numpy arrays. Ordering must not change during computation
     # The following variables should be views (ie memory not owned by this function)
@@ -232,7 +229,6 @@ def compute_manning_subdivision(df_src, eps=1e-5):
     return subdiv_applied, q_total
 
 
-@use_pandas_3_behavior()
 def read_crosswalk(hydrofabric_dir, huc, branch):
     """Read crosswalk csv
 
@@ -272,7 +268,6 @@ def read_crosswalk(hydrofabric_dir, huc, branch):
     return df_src
 
 
-@use_pandas_3_behavior()
 def get_subdivided_src(crosswalk):
     """
     Method for subdividing a synthetic rating curve based on the high water threshold
@@ -303,7 +298,6 @@ def get_subdivided_src(crosswalk):
     return df_computed
 
 
-@use_pandas_3_behavior()
 def inundate_probabilistic(
     streamflow_percentiles,
     percentiles,
@@ -553,7 +547,6 @@ def inundate_probabilistic(
         os.remove(out_rast)
 
 
-@use_pandas_3_behavior()
 def inundate_hucs(
     ensembles: str,
     parameters: str,

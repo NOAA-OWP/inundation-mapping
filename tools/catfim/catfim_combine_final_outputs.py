@@ -490,7 +490,7 @@ def save_compiled_outputs(gdfs, gpkg_path_list, output_dir, label, file_type):
     # Concatenate sites GeoDataFrames into one GDF and update LID column name
     logging.info('Begin concatenating gdf list into single gdf...')
     compiled_gdf = gpd.pd.concat(gdfs, ignore_index=True)
-    compiled_gdf.rename(columns={'nws_lid': 'ahps_lid'}, inplace=True)  # TODO: Is this still necessary?
+    compiled_gdf = compiled_gdf.rename(columns={'nws_lid': 'ahps_lid'})  # TODO: Is this still necessary?
     logging.info('Finished creating single gdf')
 
     # Save the compiled GeoDataFrames to GeoPackage files
@@ -558,7 +558,8 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
         )
         raise ValueError(msg)
 
-    log_file_path = sf.setup_file_logger(output_dir, "combine_final_outputs")
+    log_file_prefix = "combine_final_outputs"
+    log_file_path = sf.setup_file_logger(output_dir, log_file_prefix)
     is_logging_loaded = True
 
     print('\n==================================================================\n')
@@ -645,6 +646,7 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
 
         logging.info("")
         logging.info('Successfully combined CatFIM outputs into new files in the output directory.')
+        sf.cleanup_log_error_warnings_files(output_dir, log_file_prefix)  # removes empty error/warning files
         print('\n==================================================================\n')
 
     except Exception as ex:

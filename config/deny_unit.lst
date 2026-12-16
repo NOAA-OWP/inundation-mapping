@@ -22,7 +22,6 @@ dem_meters.tif
 dem_meters_orig.tif
 dem_meters_pit_fill.tif
 DEM_Domain.parquet
-flowdir_d8_burned_filled.tif
 flows_grid_boolean.tif
 # LandSea_subset.gpkg
 # LeveeProtectedAreas_subset.gpkg

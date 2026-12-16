@@ -45,3 +45,4 @@ def write_geodataframe(gdf: gpd.GeoDataFrame, filename: str | Path, *args, **kwa
             out_kwargs.setdefault("engine", "fiona")
 
         gdf.to_file(filename, *args, **out_kwargs)
+
