@@ -1024,8 +1024,13 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
 
     # Filter the whitelist to contain rows where:
     # - is_valid == True
-    # - feature IDs that are present in the sites_gdf # TODO: Decide if this is needed to re-add (only if it's a problem processing the huge df)
-    valid_hr_models_df = all_hr_models_df[all_hr_models_df['is_valid'] == True]
+    # NOTE: Previously also filtered to feature IDs that are present in the sites_gdf,
+    # but filter was removed. Can re-add if row length proves to be a problem.
+    valid_hr_models_df = all_hr_models_df[all_hr_models_df['valid'] == True] # was is_valid, updated 12/2026
+
+    # Print the length before and after the valid filter for debugging
+    logging.info(f"{huc} - Total HEC-RAS models in whitelist: {len(all_hr_models_df)}") # TEMP DEBUG
+    logging.info(f"{huc} - Valid HEC-RAS models in whitelist: {len(valid_hr_models_df)}") # TEMP DEBUG
 
     # --- Process controls CSV ---
 
@@ -1182,6 +1187,8 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
         # Subset the controls CSV for each site/model/magnitude combination
         for model_name in model_list:
 
+            huc_site_model = f'{huc} : {ahps_site} : {model_name}'
+
             # ---
             # Check 1: Check that all feature IDs are available for the model
 
@@ -1204,7 +1211,7 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
 
             # Print the feature ID count summary
             logging.info('')
-            logging.info(f'{huc} : {ahps_site} : {model_name} - Feature ID (FID) count summary:')
+            logging.info(f'{huc_site_model} - Feature ID (FID) count summary:')
             logging.info(
                 f'  # FIDs affiliated with this site (from segments df)................. {len(all_fids_for_site)}'
             )
@@ -1220,16 +1227,17 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
             )
             logging.info('')
 
+            # Exit processing for this site/model combination if not all feature IDs are available for the model
             if len(all_fids_for_site) > len(valid_site_model_fid_list):
                 logging.warning(
-                    f'{huc} : {ahps_site} : {model_name} - Valid HEC-RAS models not available for all site FIDs'
+                    f'{huc_site_model} - Valid HEC-RAS models not available for all site FIDs'
                 )
                 diff1 = list(set(all_fids_for_site) - set(valid_site_model_fid_list))
                 logging.warning(
                     f'FIDs that are in all_fids_for_site but not in valid_site_model_fid_list: {diff1}'
                 )
                 logging.warning(
-                    f'{huc} : {ahps_site} : {model_name} - HEC-RAS processing will not proceed for this site/model combination'
+                    f'{huc_site_model} - HEC-RAS processing will not proceed for this site/model combination'
                 )
                 continue
 
@@ -1249,20 +1257,24 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
             ]
 
             # Get a list of magnitudes (if any) with the same control stage as any other magnitudes for this site/model subset
-            duplicate_control_stage_magnitudes = site_model_fid_controls_df.loc[
+            duplicate_control_stage_mags = site_model_fid_controls_df.loc[
                 site_model_fid_controls_df.duplicated(subset=['control_stage'], keep=False), 'magnitude'
             ].tolist()
 
-            if len(duplicate_control_stage_magnitudes) > 0:
+            if len(duplicate_control_stage_mags) > 0:
                 logging.error(
-                    f'{huc} : {ahps_site} : {model_name} - Duplicate control stage magnitudes found, which indicates a HEC-RAS or ripple error'
+                    f'{huc_site_model} - Duplicate control stage magnitudes found, which indicates a HEC-RAS or ripple error'
                 )
                 logging.error(
-                    f'{huc} : {ahps_site} : {model_name} - Magnitudes with duplicate control stages: {duplicate_control_stage_magnitudes}'
+                    f'{huc_site_model} - Magnitudes with duplicate control stages: {duplicate_control_stage_mags}'
                 )
                 logging.error(
-                    f'{huc} : {ahps_site} : {model_name} - HEC-RAS processing will not proceed for this site/model combination'
+                    f'{huc_site_model} - HEC-RAS processing will not proceed for this site/model combination'
                 )
+                # # Print the site_model_fid_controls_df for debugging
+                # logging.info(f'{huc_site_model} - Site/model FID controls df:') # TEMP DEBUG
+                # logging.info(site_model_fid_controls_df) # TEMP DEBUG
+                # TODO: Add same stage issue to a separate table for tracking?
                 continue
 
             # ---
@@ -1277,7 +1289,7 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
 
             for magnitude in site_magnitude_list:
                 logging.info(
-                    f'{huc} : {ahps_site} - Subsetting controls CSV for {ahps_site} - {model_name} - {magnitude}...'
+                    f'{huc_site_model} - Subsetting controls CSV for {magnitude}...'
                 )
 
                 # Subset the controls CSV to only the magnitude/model combination
@@ -1295,7 +1307,7 @@ def process_huc_hecras_data(huc, valid_lids, sites_gdf, huc_path, segments_file_
                 controls_subset_df.to_csv(controls_subset_filepath, index=False)
 
                 logging.info(
-                    f'{huc} : {ahps_site} - Saved controls CSV to {os.path.basename(controls_subset_filepath)}'
+                    f'{huc_site_model} - Saved {magnitude} controls CSV to {os.path.basename(controls_subset_filepath)}'
                 )
         # End of model/magnitude loop
     # End of site loop
