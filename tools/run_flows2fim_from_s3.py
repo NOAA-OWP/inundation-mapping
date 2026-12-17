@@ -9,6 +9,123 @@ import tools.catfim.catfim_shared_functions as csf
 import data.aws.aws_shared_functions as asf
 import data.aws.s3_shared_functions as s3_sf
 
+
+def run_flows2fim_controls_from_s3(
+    hydrovis_bucket_name,
+    collection_parent_folder,
+    model_name,
+    flows2fim_path,
+    flow_file_csv, # ex: "nwm3_17C_recurr_2_0_cfs.csv"
+
+    output_controls_csv, # filepath for saving
+):
+    '''
+    Tool for running flows2fim controls from S3 without downloading anything
+    '''
+
+    # START Validation copied from other s3 function
+    is_success = False
+    status_msg = []
+    
+    aws_creds_file = '/data/config/aws_credentials.env'
+
+    # Check that the credientials file exists
+    if not os.path.exists(aws_creds_file):
+        raise ValueError(f"AWS credentials file does not exist: {aws_creds_file}")
+
+    # Configure AWS credentials
+    hv_aws_access_key, hv_aws_secret_key, hv_aws_region = csf.get_aws_credentials(aws_creds_file)
+    # END Validation copied from other s3 function
+
+
+
+
+    s3_prefix_folder_path = os.path.join(
+        'fim',
+        'ripple',
+        collection_parent_folder,
+        'collections',
+        model_name,
+        'library_extent',
+    )
+
+
+    # Define the library extent path
+    library_extent_path = os.path.join(
+        'vsis3',
+        hydrovis_bucket_name,
+        s3_prefix_folder_path,
+    )
+
+
+
+
+    model_ripple_gpkg = '' # ex: "ble_11110202/ripple.gpkg
+    model_start_reaches_csv = '' # ex: "ble_11110202/start_reaches.csv
+    output_controls_csv = '' # "ble_11110202/controls_2yflood_11110202.csv"
+
+
+    # Running flows2fim - Controls Tool
+
+    # # -db : Database GPKG filepath.
+    # # -f : Flow file CSV filename.
+    # # -scsv : Start reach CSV filepath.
+    # # -o : Output control CSV filename.
+
+    flows2fim_subprocess_cmd = [
+        flows2fim_path, # flows2fim.exe
+        'controls',
+        '-db',
+        model_ripple_gpkg, # ex: "ble_11110202/ripple.gpkg"
+        '-f',
+        flow_file_csv, # ex: "nwm3_17C_recurr_2_0_cfs.csv"
+        '-scsv',
+        model_start_reaches_csv, # ex: "ble_11110202/start_reaches.csv"
+        '-o',
+        output_controls_csv, # "ble_11110202/controls_2yflood_11110202.csv"
+    ]
+
+    try:
+        # Define AWS credentials
+        aws_env = os.environ.copy()  # Copy existing system variables
+        aws_env.update(
+            {
+                "AWS_ACCESS_KEY_ID": hv_aws_access_key,
+                "AWS_SECRET_ACCESS_KEY": hv_aws_secret_key,
+                "AWS_DEFAULT_REGION": hv_aws_region,
+            }
+        )
+
+        # Use subprocess to run flows2fim (with the AWS env)
+        result = subprocess.run(
+            flows2fim_subprocess_cmd, capture_output=True, text=True, env=aws_env, check=True
+        )
+
+        if result.stdout:
+            result_list = result.stdout.strip().split('\n')
+            for result in result_list:
+                status_msg.append(result)
+                # logging.info(f"{huc} : {ahps_site} : {magnitude} - {result}") # TODO: move outside of function for CatFIM
+            is_success = True
+        else:
+            status_msg.append('No outputs returned for flows2fim subprocess')
+
+    except FileNotFoundError:
+        status_msg.append(
+            f"A critical error occurred while attempting HEC-RAS inundation: flows2fim fim command not found - {flows2fim_path}"
+        )
+    except subprocess.CalledProcessError as e:
+        status_msg.append(f'flows2fim subprocess failed with non-zero exit code {e.returncode}: {e.stderr}')
+    except Exception as e:
+        status_msg.append(f"flows2fim subprocess failed: {e} - {traceback.format_exc()}")
+
+    return is_success, status_msg
+
+
+
+
+    return
+
 def run_flows2fim_fim_from_s3(
     hydrovis_bucket_name,
     collection_parent_folder,
@@ -23,7 +140,7 @@ def run_flows2fim_fim_from_s3(
     Arguments
     ---------
     hydrovis_bucket_name - str
-        Name of hydrovis S3 bucket (example: hydrovis-ti-deployment-us-east-1)
+        Name of hydrovis S3 bucket
     collection_parent_folder - str
         Name of ripple collection parent folder (example: "20260211_merged").
     model_name - str
@@ -67,10 +184,18 @@ def run_flows2fim_fim_from_s3(
     # Configure AWS credentials
     hv_aws_access_key, hv_aws_secret_key, hv_aws_region = csf.get_aws_credentials(aws_creds_file)
 
+    s3_prefix_folder_path = os.path.join(
+        'fim',
+        'ripple',
+        collection_parent_folder,
+        'collections',
+        model_name,
+        'library_extent',
+    )
 
-
-
-    # Create AWS client (for validation purposes) # TODO: Move into wrapper? Because we don't need this to run for CatFIM
+    # START VALIDATION SECTION (TODO: move to wrapper)
+    # TODO: Move into wrapper? Because we don't need this to run for CatFIM
+    # Create AWS client (for validation purposes)
     is_success, return_msg, s3_client = asf.create_aws_client(
         aws_service_type_name='s3',
         aws_access_key_id=hv_aws_access_key,
@@ -85,19 +210,11 @@ def run_flows2fim_fim_from_s3(
     if not is_success:
         raise Exception(f"Unable to validate S3 bucket: {hydrovis_bucket_name} - {return_msg}")
 
-    s3_prefix_folder_path = os.path.join(
-        'fim',
-        'ripple',
-        collection_parent_folder,
-        'collections',
-        model_name,
-        'library_extent',
-    )
-
     # Check that folder exists
     is_success = s3_sf.does_s3_folder_exist(s3_client, hydrovis_bucket_name, s3_prefix_folder_path)
     if not is_success:
         raise Exception(f"Could not find S3 library extent folder, check that collection parent folder and model name are correct: {s3_prefix_folder_path}")
+    # END VALIDATION SECTION (TODO: move to wrapper)
 
     # Define the library extent path
     library_extent_path = os.path.join(
@@ -130,8 +247,6 @@ def run_flows2fim_fim_from_s3(
                 "AWS_DEFAULT_REGION": hv_aws_region,
             }
         )
-
-        # sys.exit('exit for now')  # TEMP DEBUG
 
         # Use subprocess to run flows2fim (with the AWS env)
         result = subprocess.run(
@@ -168,7 +283,7 @@ def flows2fim_fim_s3_commandline_wrapper(output_mapping_dir, hydrovis_bucket_nam
     output_mapping_dir - str
         Directory to store the output inundation extent tif.
     hydrovis_bucket_name - str
-        Name of hydrovis S3 bucket (example: hydrovis-ti-deployment-us-east-1)
+        Name of hydrovis S3 bucket
     collection_parent_folder - str
         Name of ripple collection parent folder (example: "20260211_merged").
     model_name - str
@@ -232,7 +347,7 @@ if __name__ == '__main__':
 
     python foss_fim/tools/run_flows2fim_from_s3.py \
         -o /projects/catfim_hecras_fb/test_outputs/final_outputs \
-        -b hydrovis-ti-deployment-us-east-1 \
+        -b bucket-name \
         -c 20260211_merged \
         -m ble_12090301 \
         -f /projects/catfim_hecras_fb/tools/flows2fim \
@@ -253,7 +368,7 @@ if __name__ == '__main__':
     parser.add_argument(
         '-b',
         '--hydrovis-bucket-name',
-        help='REQUIRED: Name of hydrovis S3 bucket (example: hydrovis-ti-deployment-us-east-1)',
+        help='REQUIRED: Name of hydrovis S3 bucket',
         required=True,
     )
 
