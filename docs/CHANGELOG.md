@@ -8,15 +8,15 @@ Masks FIM in areas outside of the U.S. This is accomplished by clipping the bran
 
 - `data/`
     - `usgs/dissolve_state_boundaries.py`: Generates a pre-computed international boundary file from the USGS States shapefile
-    - `wbd/filter_international_huc8s.py`: Generates a list of HUC8s (saved to `BORDER_HUC_FILE`) that intersect the international boundary perimeter. First dissolves the states layer into a single polygon.
+    - `wbd/filter_international_huc8s.py`: Generates a list of HUC8s (saved to `BORDER_HUC_FILE`) that intersect the U.S.-Canada and U.S.-Mexico land borders. Dissolves the states layer into a single polygon and keeps only the part of its outline within a buffer of the Canada and Mexico polygons from Natural Earth (`ne_10m_admin_0_countries.shp`), so coastal HUCs are excluded.
 - `src/utils/`
-    - `clip_polygons.py`: Tool to clip polygons using another polygon file
+    - `clip_polygons.py`: Tool to clip polygons using another polygon file. Exits with code 66 if no catchments remain after clipping.
     - `mask_rasters.py`: Fast raster masking tool using spatial indexing pre-filtering.
 
 ### Changes
 
 - `src/`
-    - `bash_variables.env`: Added `BORDER_HUC_FILE`
+    - `bash_variables.env`: Added `BORDER_HUC_FILE` and `input_us_boundary_dissolved`
     - `delineate_hydros_and_produce_HAND.sh`: Added call to `mask_rasters.py` if HUC8 is in `BORDER_HUC_FILE`
     - `process_branch.sh`: Added Exit status 66 as an acceptable code
     - `utils/`

@@ -5,8 +5,11 @@ Fast clipping of GeoParquet catchments using a pre-dissolved boundary layer.
 
 import argparse
 import os
+import sys
 
 import geopandas as gpd
+
+from utils.fim_enums import FIM_exit_codes
 
 
 def clip_parquet_catchments(catchments_parquet, boundary_path, output_parquet):
@@ -33,10 +36,14 @@ def clip_parquet_catchments(catchments_parquet, boundary_path, output_parquet):
     boundary["geometry"] = boundary.geometry.make_valid()
 
     print("Clipping catchments to national boundary...")
-    clipped = gpd.clip(catchments, boundary)
+    clipped = gpd.clip(catchments, boundary, keep_geom_type=True)
 
     # Remove empty or invalid results
     clipped = clipped[~clipped.is_empty & clipped.is_valid]
+
+    if clipped.empty:
+        print("All catchments lie outside the U.S. boundary.")
+        sys.exit(FIM_exit_codes.BRANCH_IS_COMPLETELY_OUTSIDE_US.value)
 
     out_dir = os.path.dirname(output_parquet)
     if out_dir:

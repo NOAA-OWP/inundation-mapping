@@ -5,7 +5,7 @@ Pre-dissolves state boundaries into a single national polygon asset.
 Usage:
 python3 /foss_fim/data/usgs/dissolve_state_boundaries.py \
     -i /data/inputs/USGS_State_Boundaries/s_11au16.shp \
-    -o /data/inputs/USGS_State_Boundaries/s_11au16_dissolved.shp
+    -o /data/inputs/USGS_State_Boundaries/s_11au16_dissolved.parquet
 """
 
 import argparse

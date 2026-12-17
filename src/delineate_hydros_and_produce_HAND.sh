@@ -317,28 +317,35 @@ args=(
 python3 "${srcDir}/run_taudem_subprocess.py" catchhydrogeo "${args[@]}"
 
 ## Mask international FIM ##
+if [[ ! -f "${BORDER_HUC_FILE}" ]]; then
+    echo "ERROR: BORDER_HUC_FILE not found: ${BORDER_HUC_FILE}"
+    exit 1
+fi
+
 # Check if current HUC8 is in the precomputed border list
 if grep -q "^${hucNumber}$" "${BORDER_HUC_FILE}"; then
     echo -e "${startDiv}Mask international FIM ${hucNumber} ${current_branch_id}"
     date -u
     Tstart
     args=(
-        -m "${inputsDir}/USGS_State_Boundaries/s_11au16_dissolved.parquet"
-        -i "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif" 
-            "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
-        -o "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif" 
-            "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
+        -m "${input_us_boundary_dissolved}"
+        -i "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif"
+           "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
+        -o "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif"
+           "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
     )
     python3 "${srcDir}/utils/mask_rasters.py" "${args[@]}"
     Tcount
 
     # Clip catchments polygons
+    Tstart
     args=(
-        -c "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.parquet" 
-        -b "${inputsDir}/USGS_State_Boundaries/s_11au16_dissolved.parquet"
+        -c "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.parquet"
+        -b "${input_us_boundary_dissolved}"
         -o "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.parquet"
     )
     python3 "${srcDir}/utils/clip_polygons.py" "${args[@]}"
+    Tcount
 else
     echo -e "${startDiv}Skipping masking international boundaries for ${hucNumber} ${current_branch_id}"
 fi

@@ -93,35 +93,42 @@ def mask_rasters_optimized(mask_path, raster_inputs, output_paths, exit_on_out_o
             if not mask_geoms:
                 print(f"{in_raster} lies completely outside the mask boundary.")
                 if exit_on_out_of_bounds:
-                    print("Terminating branch processing with exit code 1.")
+                    print(
+                        "Terminating branch processing with exit code "
+                        f"{FIM_exit_codes.BRANCH_IS_COMPLETELY_OUTSIDE_US.value}."
+                    )
                     sys.exit(FIM_exit_codes.BRANCH_IS_COMPLETELY_OUTSIDE_US.value)
                 continue
 
             # Pass geometries directly without reconstructing mask_gdf
-            out_image, out_transform = mask(src, mask_geoms, crop=True, nodata=nodata_val)
-            out_meta = src.meta.copy()
+            # crop=False keeps the original grid so outputs stay aligned with the unmasked rasters
+            # (e.g., dem_meters, dem_thalwegCond, bridge_elev_diff_meters) used in later steps
+            out_image, _ = mask(src, mask_geoms, crop=False, nodata=nodata_val)
+            out_profile = src.profile.copy()
 
-            out_meta.update(
+            out_profile.update(
                 {
                     "driver": "GTiff",
-                    "height": out_image.shape[1],
-                    "width": out_image.shape[2],
-                    "transform": out_transform,
                     "nodata": nodata_val,
+                    "compress": "LZW",
+                    "BIGTIFF": "IF_SAFER",
                     "tiled": True,
                     "blockxsize": 256,
                     "blockysize": 256,
                 }
             )
 
-            out_dir = os.path.dirname(out_raster)
-            if out_dir:
-                os.makedirs(out_dir, exist_ok=True)
+        # Write to a temp file after the source is closed, then replace (inputs may equal outputs)
+        out_dir = os.path.dirname(out_raster)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
 
-            with rasterio.open(out_raster, "w", **out_meta) as dest:
-                dest.write(out_image)
+        tmp_raster = f"{os.path.splitext(out_raster)[0]}_tmp.tif"
+        with rasterio.open(tmp_raster, "w", **out_profile) as dest:
+            dest.write(out_image)
+        os.replace(tmp_raster, out_raster)
 
-            print(f"Successfully saved masked raster: {out_raster}")
+        print(f"Successfully saved masked raster: {out_raster}")
 
 
 def main(args=None):
