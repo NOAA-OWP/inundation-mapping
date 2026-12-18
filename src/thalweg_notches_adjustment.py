@@ -168,11 +168,9 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
 
         src_df = pd.read_csv(src, low_memory=False)
 
-        src_df1 = src_df.copy()
-        prethalweg_discharge = src_df1['Discharge (m3s-1)']
-
         src_df2 = src_df.copy()
         src_df2 = src_df2.drop_duplicates(subset=['HydroID', 'Stage'], keep='first').reset_index(drop=True)
+        prethalweg_discharge = src_df2.set_index(['HydroID', 'Stage'])['Discharge (m3s-1)']
 
         # Removing thalweg notche rows from SRCs and
         # Applying extend_src_linear_extrapolation to add missing rows
@@ -214,7 +212,8 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
         src_df4 = src_df3.copy()
         discharge_thalweg = src_df4['Discharge (m3s-1)']
         src_df3['Discharge (m3s-1)_thalwegAdjusted'] = discharge_thalweg
-        src_df3['prethalweg_Discharge (m3s-1)'] = prethalweg_discharge
+        stage_keys = pd.MultiIndex.from_frame(src_df3[['HydroID', 'Stage']])
+        src_df3['prethalweg_Discharge (m3s-1)'] = prethalweg_discharge.reindex(stage_keys).to_numpy()
 
         src_df5 = src_df3.copy()
         src_df5['Thalweg_adjustment_applied'] = False
