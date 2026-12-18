@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## v4.x.x.x - 2026-08-27 - [PR#1935](https://github.com/NOAA-OWP/inundation-mapping/pull/1935)
+## v4.10.4.2 - 2026-12-18 - [PR#1935](https://github.com/NOAA-OWP/inundation-mapping/pull/1935)
 
 Remove numba runtime dependency for LoFi.
 
