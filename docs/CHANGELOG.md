@@ -11,6 +11,13 @@ This PR provides a new script to download and extract the relevant land type pol
 ### Changes
 - `data/usgs/pit_detect_fill.py`: Updated `OSM_MIN_MED_DEPTH` parameter from 4.0m to 2.0m to capture more desired areas for pit filling. Added additional logging. Added output parquet file with polygons of all pit filled areas for helpful reference (not a required input file).
 - `src/bash_variables.env`: Updated pathing to new pit filled DEM rasters.
+## v4.10.4.2 - 2026-12-18 - [PR#1935](https://github.com/NOAA-OWP/inundation-mapping/pull/1935)
+
+Remove numba runtime dependency for LoFi.
+
+### Changes
+- `tools/lofi/probabilistic_distribution_parameters.py`: Replace numba code with vectorized numpy.
+- `tools/inundation.py`: Replace numba code with vectorized numpy.
 <br/>
 
 ## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
