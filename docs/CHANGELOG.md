@@ -1,6 +1,15 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.4.2 - 2026-12-18 - [PR#1935](https://github.com/NOAA-OWP/inundation-mapping/pull/1935)
+
+Remove numba runtime dependency for LoFi.
+
+### Changes
+- `tools/lofi/probabilistic_distribution_parameters.py`: Replace numba code with vectorized numpy.
+- `tools/inundation.py`: Replace numba code with vectorized numpy.
+<br/>
+
 ## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
 
 ### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
