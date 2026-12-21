@@ -27,6 +27,7 @@ from tools_shared_variables import (  # INPUTS_DIR,
 from tqdm import tqdm
 
 from utils.shared_functions import FIM_Helpers as fh
+from utils.shared_functions import get_huc_vars
 
 
 # *******************************************************
@@ -106,7 +107,8 @@ def Test_Case(test_id, version, archive, huc, output_dir):
             },
             'waterbodies': {
                 # 'path': '/data/inputs/nwm_hydrofabric/nwm_lakes.gpkg',
-                'path': os.getenv('input_nwm_lakes_Alaska'),
+                # 'path': os.getenv('input_nwm_lakes_Alaska'),
+                'path': get_huc_vars(huc)['lakes'],
                 'buffer': None,
                 'operation': 'exclude',
             },
