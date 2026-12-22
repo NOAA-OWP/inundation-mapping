@@ -311,9 +311,9 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
             in_error = True
         else:
             if "WARNING" in item.upper():
-                logging.debug(item)  # Note.. debug (log file only, not screen) type
+                logging.warning(item)  # Note.. debug (log file only, not screen) type
             else:
-                logging.warning(item)
+                logging.debug(item)
 
     # logging.debug("Processing completed with log updates")
 

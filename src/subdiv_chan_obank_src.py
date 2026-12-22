@@ -386,9 +386,9 @@ def multi_process(procs_list, branch_jobs):
         else:
             for item in log_text_list:
                 if "WARNING" in item.upper():
-                    logging.debug(item)  # Note.. debug (log file only, not screen) type
+                    logging.warning(item)  # Note.. debug (log file only, not screen) type
                 else:
-                    logging.warning(item)
+                    logging.debug(item)
 
     # logging.debug("branch processing completed with log updates")
 

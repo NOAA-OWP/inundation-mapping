@@ -476,9 +476,9 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
         else:
             for item in log_text_list:
                 if "WARNING" in item.upper():
-                    logging.debug(item)  # Note.. debug (log file only, not screen) type
+                    logging.warning(item)  # Note.. debug (log file only, not screen) type
                 else:
-                    logging.warning(item)
+                    logging.debug(item)
 
     # logging.debug("Processing completed with log updates")
 
