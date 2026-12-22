@@ -72,7 +72,7 @@ def variable_mannings_calc(
     try:
         log_text.append(".......................")
 
-        df_src_orig = pd.read_csv(in_src_bankfull_filename, dtype={'feature_id': 'int64'}, engine="pyarrow")
+        df_src_orig = pd.read_csv(in_src_bankfull_filename, dtype={'feature_id': 'int64'})
 
         ## Check that the channel ratio column the user specified exists in the def
         if 'Stage_bankfull' not in df_src_orig.columns:
@@ -176,8 +176,7 @@ def variable_mannings_calc(
         ]  # create a copy of vmann modified discharge (used to track future changes)
         df_htable = pd.read_csv(
             htable_filename,
-            dtype={'HUC': str, 'last_updated': object, 'submitter': object, 'obs_source': object},
-            engine="pyarrow"
+            dtype={'HUC': str, 'last_updated': object, 'submitter': object, 'obs_source': object}
         )
 
         ## drop the previously modified discharge column to be replaced with updated version
@@ -416,7 +415,7 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
 
     in_error = False
     try:
-        df_mann = pd.read_csv(mann_n_table, dtype={'feature_id': 'int64'}, engine="pyarrow")
+        df_mann = pd.read_csv(mann_n_table, dtype={'feature_id': 'int64'})
         if (
             'channel_n' not in df_mann.columns
             or 'overbank_n' not in df_mann.columns
@@ -453,8 +452,9 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
                     msg = (f"""
                         HUC: {str(huc)} - branch id: {str(branch_id)}
                         WARNING --> can not find required file (src_full_crosswalked_bankfull_*.csv 
-                           or hydroTable_*.csv) in the fim output dir: {str(branch_dir)}
-                        - skipping this branch!!!"""
+                           or hydroTable_*.csv) in the fim output dir: {str(branch_dir)}.
+                           branch likely failed earlier.
+                           --- skipping this branch!!!"""
                     )
                     logging.warning(msg)
 

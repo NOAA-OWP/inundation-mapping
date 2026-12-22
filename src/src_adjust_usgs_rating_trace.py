@@ -62,10 +62,9 @@ def create_usgs_rating_database(
     # usgs_rc_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
     usgs_rc_df = pd.read_csv(
         usgs_rc_filepath, dtype={'location_id': "string"}, usecols=col_usgs,
-    )  # , nrows=30000, engine="pyarrow")    
+    )  # , nrows=30000)
 
     # usgs_sites_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
-    # acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': "string"}, engine="pyarrow")
     acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': "string"})
     acceptable_sites_filt = filter_usgs_by_acceptance_criteria(acceptable_sites)
     location_ids_to_keep = acceptable_sites_filt['location_id'].drop_duplicates().tolist()
@@ -111,7 +110,7 @@ def create_usgs_rating_database(
     usgs_rc_df['feature_id'] = usgs_rc_df['feature_id'].astype(int)
 
     # read in the NWM recurr csv file
-    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int}, engine="pyarrow")
+    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int})
     if "Unnamed: 0" in nwm_recur_df.columns:
         nwm_recur_df = nwm_recur_df.drop(columns=["Unnamed: 0"])
     nwm_recur_df = nwm_recur_df.rename(
@@ -493,7 +492,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
 
     # usgs_elev_file = os.path.join(branch_dir,'usgs_elev_table.csv')
     # usgs_elev_df = pd.read_csv(
-    #     usgs_elev_file, dtype={'HUC8': object, 'location_id': object, 'feature_id': int}, engine="pyarrow"
+    #     usgs_elev_file, dtype={'HUC8': object, 'location_id': object, 'feature_id': int}
     # )
     huc = os.path.basename(os.path.normpath(huc_dir))
 

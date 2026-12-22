@@ -630,8 +630,7 @@ def __subset_hydroTable_to_forecast(
                     'submitter': object,
                     'obs_source': object,
                 },
-                usecols=htable_req_cols,
-                engine="pyarrow"
+                usecols=htable_req_cols
             )
         elif file_ext == "feather":
             hydroTable = pd.read_feather(hydroTable, columns=htable_req_cols)
@@ -653,7 +652,7 @@ def __subset_hydroTable_to_forecast(
 
     if isinstance(forecast, str):
         try:
-            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float}, engine="pyarrow")
+            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float})
             forecast = forecast.set_index('feature_id')
         except UnicodeDecodeError:
             print(f"UnicodeDecodeError [{forecast}]")
@@ -666,7 +665,7 @@ def __subset_hydroTable_to_forecast(
 
     if not hydroTable.empty:
         if isinstance(forecast, str):
-            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float}, engine="pyarrow")
+            forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float})
             forecast = forecast.set_index('feature_id')
         elif isinstance(forecast, pd.DataFrame):
             pass  # consider checking for dtypes, indices, and columns
@@ -809,8 +808,7 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
             'submitter': object,
             'obs_source': object,
         },
-        usecols=htable_req_cols,
-        engine="pyarrow"
+        usecols=htable_req_cols
     )
     df_htable = df_htable.merge(src_df, how='left', on='HydroID')
     df_htable['find_match'] = (df_htable['stage'] - df_htable['stage_inund']).abs()

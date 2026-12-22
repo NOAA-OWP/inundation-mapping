@@ -89,7 +89,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
     src_all_branches.sort()
     for src_branch_crosswalk_path in src_all_branches:
-        src_df = pd.read_csv(src_branch_crosswalk_path, engine="pyarrow")
+        src_df = pd.read_csv(src_branch_crosswalk_path)
         if 'Bathymetry_source' in src_df.columns:
             src_df = src_df.drop(columns='Bathymetry_source')
         branch = re.search(r'branches/(\d{10}|0)/', src_branch_crosswalk_path).group()[9:-1]
@@ -267,7 +267,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f"  Branch: {branch} - started processing for AI")
        # print(src_df.loc[~src_df['Bathymetry_source'].isna()]['Bathymetry_source'])        
-        src_df = pd.read_csv(src_branch_crosswwalk_path, engine="pyarrow")
+        src_df = pd.read_csv(src_branch_crosswwalk_path)
 
         # Merge in missing ai bathy data and fill Nans
         if 'missing_xs_area_m2' not in src_df.columns:

@@ -67,7 +67,7 @@ def create_ras2fim_rating_database(
     # Note that we are using flow_cfs not flow_cms (error in raw data)
     col_filter = ["fid_xs", "flow_cfs", "wse_m"]
     ras_rc_df = pd.read_csv(
-        huc_ras_input_file, dtype={'fid_xs': object}, usecols=col_filter, encoding="unicode_escape", engine="pyarrow"
+        huc_ras_input_file, dtype={'fid_xs': object}, usecols=col_filter, encoding="unicode_escape"
     )  # , nrows=30000)
     ras_rc_df = ras_rc_df.rename(columns={'fid_xs': 'location_id'})
     # ras_rc_df['location_id'] = ras_rc_df['feature_id'].astype(object)
@@ -106,7 +106,7 @@ def create_ras2fim_rating_database(
     ras_rc_df['feature_id'] = ras_rc_df['feature_id'].astype(int)
 
     # read in the NWM recurr csv file
-    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int}, engine="pyarrow")
+    nwm_recur_df = pd.read_csv(nwm_recurr_filepath, dtype={'feature_id': int})
     if "Unnamed: 0" in nwm_recur_df.columns:
         nwm_recur_df = nwm_recur_df.drop(columns=["Unnamed: 0"])
     nwm_recur_df = nwm_recur_df.rename(
@@ -310,10 +310,11 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
             # As we are outside an MP, we can use sys.exit(1) to stop downstream code processing
             in_error = True
         else:
-            if "WARNING" in item.upper():
-                logging.warning(item)  # Note.. debug (log file only, not screen) type
-            else:
-                logging.debug(item)
+            for item in log_text_list:
+                if "WARNING" in item.upper():
+                    logging.warning(item)  # Note.. debug (log file only, not screen) type
+                else:
+                    logging.debug(item)
 
     # logging.debug("Processing completed with log updates")
 
@@ -353,8 +354,7 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
         logging.debug('Reading RAS2FIM point loc HAND elevation from ras_elev_table csv file...')
         ras_elev_df = pd.read_csv(
             ras_elev_path,
-            dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object},
-            engine="pyarrow"
+            dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object}
         )
 
         if ras_elev_df is None:

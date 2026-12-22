@@ -82,8 +82,7 @@ def Inundate_gms(
 
     # load fim inputs
     hucs_branches = pd.read_csv(
-        os.path.join(hydrofabric_dir, "fim_inputs.csv"), header=None, dtype={0: 'string', 1: 'string'},
-        engine="pyarrow"
+        os.path.join(hydrofabric_dir, "fim_inputs.csv"), header=None, dtype={0: 'string', 1: 'string'}
     )
 
     if hucs is not None:
@@ -271,7 +270,7 @@ def __inundate_gms_generator(
                     "discharge_cms",
                     "LakeID",
                 ]
-                hydro_table_all = pd.read_csv(hydro_table_huc, dtype=dtype, usecols=htable_req_cols, engine="pyarrow")
+                hydro_table_all = pd.read_csv(hydro_table_huc, dtype=dtype, usecols=htable_req_cols)
             else:
                 hydro_table_huc = None
 

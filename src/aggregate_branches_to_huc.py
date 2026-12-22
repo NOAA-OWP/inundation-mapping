@@ -670,7 +670,7 @@ def aggregate_by_huc(
 
     local_vals = locals()
 
-    log_dir = os.path.join(huc_dir, "logs")
+    log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     if not os.path.isdir(log_dir):
         os.makedirs(log_dir)
     # log_file = setup_file_logger(log_dir, log_file_name)

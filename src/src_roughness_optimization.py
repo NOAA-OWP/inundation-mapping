@@ -131,8 +131,7 @@ def update_rating_curve(
 
         df_htable = pd.read_csv(
             htable_path,
-            dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object},
-            engine="pyarrow"
+            dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object}
         )
 
         from datetime import datetime, timezone
@@ -153,10 +152,13 @@ def update_rating_curve(
             df_htable['calb_coef_usgs'] = pd.NA
             df_htable['calb_coef_spatial'] = pd.NA
             df_htable['calb_coef_final'] = pd.NA
-        if (
-            df_htable['precalb_discharge_cms'].isnull().values.any()
-        ):  # check if there are not valid values in the column (True = no previous calibration outputs)
+        else:  # creates or updates it
             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+            
+        # if (
+        #     df_htable['precalb_discharge_cms'].isnull().values.any()
+        # ):  # check if there are not valid values in the column (True = no previous calibration outputs)
+        #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
 
             print("inside if isnull.values.any")
 
