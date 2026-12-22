@@ -6,12 +6,11 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
-import whitebox
 
 import src.utils.wbt as wt
 
 
-def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
+def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False):
     """
     Using a conditioned DEM, create either a flow dir file (-fd8), a slope file (-sd) or both
     This is a far faster replacement for TauDEM d8flowdir.
@@ -42,8 +41,13 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         tmp_dem_flat_fixed = Path(os.path.join(tmp_folder, f"dem_d8_flat_fixed_{tmp_file_name}"))
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
-        ret = wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
-                                callback=wbt_logs.append)
+        # Note: if we move to 5m, change the flat_increment=0.001 to 0.0005
+        # Dec 2026: wbt.fill_depressions can high memory collisions even with various memory and thread
+        # control management. AI suggested fill_depressions_wang_and_liu instead, should barely notice differences.
+        # ret = wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True, flat_increment=0.001,
+        #                            callback=wbt_logs.append)
+        ret = wbt.fill_depressions_wang_and_liu(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
+                                                flat_increment=0.001, callback=wbt_logs.append)
         if ret != 0 or not os.path.exists(tmp_dem_flat_fixed):
             raise RuntimeError(f"Whitebox failed while creating {tmp_dem_flat_fixed}."
                             f" (return code {ret}): {' '.join(wbt_logs)}")
@@ -51,7 +55,9 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         # ---------------------------------------------
         wbt_logs = []
         # Create the d8 direction pointer tif
-        ret = wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False, callback=wbt_logs.append)
+
+        ret = wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False,
+                             callback=wbt_logs.append)
         if ret != 0 or  not os.path.exists(tmp_pntr_path):
             raise RuntimeError(f"Whitebox failed while creating {tmp_pntr_path}."
                                f" (return code {ret}): {' '.join(wbt_logs)}")
@@ -127,7 +133,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         print(traceback.format_exc(), flush=True)
         sys.exit(1)
     finally:
-        if wbt is not None:
+        if wbt is not None and is_debug is False:
             wt.cleanup_wbt(wbt, tmp_folder)
 
 if __name__ == '__main__':
@@ -153,6 +159,15 @@ if __name__ == '__main__':
         required=False,
         default="",
         help="OPTIONAL: Output slope path",
+    )
+
+    parser.add_argument(
+        '-debug',
+        '--is-debug',
+        help='Optional flag: Use this to keep intermediate output files for debugging/testing',
+        default=False,
+        required=False,
+        action='store_true',
     )
 
     args = vars(parser.parse_args())
