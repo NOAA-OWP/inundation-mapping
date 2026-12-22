@@ -185,7 +185,7 @@ def merge_library_gpkgs(gpkg_path_list, huc_outputs_df):
             'gage_zero_elev_ft': 'float64',
             'is_interval': 'bool',
             'interval_stage': 'float64',
-            'hand_dem_elev_ft': 'float64',
+            'hand_dem_elev_m': 'float64',  # Nov '26 - was hand_dem_elev_ft but that is the incorrect unit
             'hand_stage': 'float64',
         }
         for colname, coltype in dtype_mapping.items():
@@ -263,11 +263,16 @@ def merge_sites_gpkgs(sites_gpkg_list, huc_outputs_df):
         if len(col_types_dict) == 0:
             col_types_dict = gdf.dtypes.to_dict()
         else:
+            logging.info(f'{len(col_types_dict)} vals in col_types_dict:')  # TEMP DEBUG
+            logging.info(col_types_dict)
+
             for col in col_types_dict.keys():
                 if col not in gdf.columns:
                     logging.info(f'Added missing col: {col}')
                     gdf[col] = None
             gdf = gdf.astype(col_types_dict)
+        logging.info('Finished checking col types!')  # TEMP DEBUG
+
         gdf['nwm_seg'] = gdf['nwm_seg'].astype(str)
 
         huc_list = gdf['huc8'].unique()
@@ -594,7 +599,14 @@ def combine_final_outputs(output_dir, input_dirs, newest_run_name, label, huc_ou
         # ------
         # Compile and save library GDFs
 
+        # HUC-sorting process
         gdfs_library = merge_library_gpkgs(library_gpkg_path_list, huc_outputs_df)
+
+        # # No HUC overlap TODO: Decide if we want to simplify processing for non overlapping HUC outputs
+        # gdfs_library = []
+        # for library_gpkg_path in library_gpkg_path_list:
+        #     gdf_library = gpd.read_file(library_gpkg_path)
+        #     gdfs_library.append(gdf_library)
 
         if len(gdfs_library) > 0:
             logging.info('Begin saving compiled library data...')
