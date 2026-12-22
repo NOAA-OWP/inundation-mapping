@@ -130,7 +130,7 @@ exit_and_copy() {
     echo "***** Copy complete, removed old temp directory"
     echo "============================================================================================="    
     echo ""
-    exit 0  # for fim_process_huc, we want to return a 0.
+    exit 0  # for fim_process_huc, we always want to return a 0 so the rest of the HUCs continue
 }
 
 compile_error_report() {

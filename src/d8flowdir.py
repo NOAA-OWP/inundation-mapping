@@ -8,7 +8,7 @@ import numpy as np
 import rasterio
 import whitebox
 
-from src.utils.shared_variables import WHITEBOX_TO_TAUDEM_GRID_MAPPING
+import src.utils.wbt as wt
 
 
 def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
@@ -21,16 +21,17 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
     Out Slope (as of Nov 2026): dtype = float32, nodata = -1
     """
 
+    wbt = None
+
+    # For both flowdir and slope, we need to do d8 calcs, its just a matter if we save the flowdir file,
+    # slope file or both.
+    tmp_folder, tmp_file_name = os.path.split(dem_path)
+
     try:
 
+        # wbt.verbose = False  Defaults to True and leave it as True.
         # Set wbt envs
-        wbt = whitebox.WhiteboxTools()
-        # wbt.verbose = False
-        wbt.verbose = True
-
-        # For both flowdir and slope, we need to do d8 calcs, its just a matter if we save the flowdir file,
-        # slope file or both.
-        tmp_folder, tmp_file_name = os.path.split(dem_path)
+        wbt = wt.get_wbt(tmp_folder)
 
         tmp_pntr_path = Path(os.path.join(tmp_folder, f"dem_d8_wbt_pntr_{tmp_file_name}"))
         tmp_pntr_path.unlink(missing_ok=True)  # In case residue exists
@@ -42,10 +43,10 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
         ret = wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
-                                   callback=wbt_logs.append)
+                                callback=wbt_logs.append)
         if ret != 0 or not os.path.exists(tmp_dem_flat_fixed):
             raise RuntimeError(f"Whitebox failed while creating {tmp_dem_flat_fixed}."
-                               f" (return code {ret}): {' '.join(wbt_logs)}")
+                            f" (return code {ret}): {' '.join(wbt_logs)}")
 
         # ---------------------------------------------
         wbt_logs = []
@@ -54,7 +55,6 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         if ret != 0 or  not os.path.exists(tmp_pntr_path):
             raise RuntimeError(f"Whitebox failed while creating {tmp_pntr_path}."
                                f" (return code {ret}): {' '.join(wbt_logs)}")
-
 
         # ---------------------------------------------
         # Reload temp pointer file, cleanup values and mapping and resave if applicable
@@ -67,7 +67,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         taudem_arr = np.full(pntr_arr.shape, -32768, dtype=np.int16)
 
         # remap from Whitebox grid values to TauDEM grid values for D8 values
-        for wbt_val, td_val in WHITEBOX_TO_TAUDEM_GRID_MAPPING.items():
+        for wbt_val, td_val in wt.WHITEBOX_TO_TAUDEM_GRID_MAPPING.items():
             taudem_arr[pntr_arr == wbt_val] = td_val
 
         if out_flow_dir_path != "":  # depending on input args, we may/may not want to save the d8 flow file.
@@ -126,7 +126,9 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path):
         print(f"Error creating d8slopes based on {dem_path}", flush=True)
         print(traceback.format_exc(), flush=True)
         sys.exit(1)
-
+    finally:
+        if wbt is not None:
+            wt.cleanup_wbt(wbt, tmp_folder)
 
 if __name__ == '__main__':
 

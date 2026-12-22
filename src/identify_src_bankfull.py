@@ -49,7 +49,6 @@ def src_bankfull_lookup(
     has_error = False
 
     ## Read the src_full_crosswalked.csv
-    log_text.append(".......................")
     log_text.append(f"Adjusting Bankful for {huc} - branch id: {str(branch_id)}")
 
     try:
@@ -314,7 +313,11 @@ def multi_process(procs_list, branch_jobs):
             in_error = True
         else:
             for item in log_text_list:
-                logging.debug(item)  # Note.. debug type (logs only)
+                if "WARNING" in item.upper():
+                    logging.debug(item)  # Note.. debug (log file only, not screen) type
+                else:
+                    logging.warning(item)
+
 
     logging.debug("Log files updated for MP")
 
@@ -377,8 +380,6 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
                     f" {str(branch_dir)}  - skipping this branch!!!"
                 )
                 logging.warning(msg)
-
-        logging.debug("")
         ## Pass huc procs_list to multiprocessing function
         mp_error = multi_process(procs_list, branch_jobs)
         if mp_error:
@@ -395,7 +396,6 @@ def run_prep(huc_dir, bankfull_flow_filepath, branch_jobs, src_plot_option):
         logging.debug("End of processing identify_src_bankful")
         ## Record run time and close log file
         end_time = dt.datetime.now()
-        logging.debug('END TIME: ' + str(end_time))
         tot_run_time = end_time - begin_time
         logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
         cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files

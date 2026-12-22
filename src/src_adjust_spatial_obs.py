@@ -98,6 +98,8 @@ def process_points(
     ## Define coords variable to be used in point raster value attribution.
     coords = [(x, y) for x, y in zip(water_edge_df.X, water_edge_df.Y)]
 
+    # water_edge_df = water_edge_df.to_crs(DEFAULT_FIM_PROJECTION_CRS)
+
     process_int16 = True
     try:
         with open(hydroid_prefix_path, 'r') as file:
@@ -106,6 +108,7 @@ def process_points(
     except FileNotFoundError:
         process_int16 = False
         int_hid_prefix = 0
+        # TODO: Dec 2026: Should this error out?, throw a new exception? log and exit?
 
     ## Use point geometry to determine HAND raster pixel values.
     with rasterio.open(hand_path) as hand_src, rasterio.open(catchments_path) as catchments_src:
@@ -173,20 +176,12 @@ def process_points(
     ## Call update_rating_curve() to perform the rating curve calibration.
     # TODO: Nov 2026: Until we get logging fully implemented including MP management
     # for all py files that call this function, we have to stick with log_text.
-    # log_text, in_error = update_rating_curve(
-    #     branch_dir,
-    #     water_edge_median_df,
-    #     htable_path,
-    #     huc,
-    #     branch_id,
-    #     catchments_poly_path,
-    #     is_debug,
-    #     source_tag,
-    #     merge_prev_adj,
-    #     DOWNSTREAM_THRESHOLD,
-    # )
-
     try:
+
+        # if str(branch_id) != "1045000014":
+        #     print(f"Skipping for test: {branch_id}")
+        #     return "", False
+
         log_msgs, in_error = update_rating_curve(
             branch_dir,
             water_edge_median_df,
@@ -274,7 +269,7 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
         htable_path = os.path.join(branch_dir, 'hydroTable_' + branch_id + '.csv')
         if not os.path.exists(htable_path):
             logging.warning(
-                f"WARNING: {htable_path} missing (skipping).. might be ok if branch previously failed"
+                f"WARNING: {htable_path} missing (skipping).. likely ok if branch previously failed"
             )
             continue
 
@@ -328,12 +323,15 @@ def ingest_points_layer(huc_dir, branch_jobs, is_debug):
             in_error = True
         else:
             for item in log_text_list:
-                logging.debug(item)  # Note.. debug type (logs only)
+                if "WARNING" in item.upper():
+                    logging.debug(item)  # Note.. debug (log file only, not screen) type
+                else:
+                    logging.warning(item)
 
     # logging.debug("Processing completed with log updates")
 
     if in_error:
-        print("Stopping processing")
+        logging.info("Stopping processing")
         sys.exit(1)
 
 
@@ -358,21 +356,15 @@ def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
             + str(downstream_theshold)
             + 'km) - interpret results accordingly'
         )
-        print(msg)
-        logging.debug(msg)
+        logging.warning(msg)
         downstream_theshold = float(ds_thresh_override)
 
-    logging.debug(
-        'Parameter Values:\n'
-        + '    DOWNSTREAM_THRESHOLD = '
-        + str(downstream_theshold)
-        + '\n'
-        + '   ROUGHNESS_MIN_THRESH = '
-        + str(sv.ROUGHNESS_MIN_THRESH)
-        + '\n'
-        + '   ROUGHNESS_MAX_THRESH = '
-        + str(sv.ROUGHNESS_MAX_THRESH)
-    )
+    logging.debug(f"""
+        Parameter Values:
+            DOWNSTREAM_THRESHOLD = {str(downstream_theshold)}
+            ROUGHNESS_MIN_THRESH = {str(sv.ROUGHNESS_MIN_THRESH)}
+            ROUGHNESS_MAX_THRESH = {str(sv.ROUGHNESS_MAX_THRESH)}
+    """)
 
     ingest_points_layer(huc_dir, branch_jobs, is_debug)
 

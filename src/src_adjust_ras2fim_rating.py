@@ -5,6 +5,7 @@ import datetime as dt
 import logging
 import os
 import sys
+import traceback
 from multiprocessing import Pool
 
 import pandas as pd
@@ -309,8 +310,10 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
             # As we are outside an MP, we can use sys.exit(1) to stop downstream code processing
             in_error = True
         else:
-            for item in log_text_list:
-                logging.debug(item)  # Note.. debug type (logs only)
+            if "WARNING" in item.upper():
+                logging.debug(item)  # Note.. debug (log file only, not screen) type
+            else:
+                logging.warning(item)
 
     # logging.debug("Processing completed with log updates")
 
@@ -321,65 +324,69 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
 
 def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_jobs):
     ## Create a time var to log run time
+
     begin_time = dt.datetime.now()
 
     ## Create output dir for log and ras2fim rc database
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_prefix = "ras2fim_rc_src_adjust"
     log_file_path = setup_file_logger(log_dir, log_file_prefix)
-    logging.info("Start src adjust ras2fim rating")
-    print(f"Logs will be saved to {log_file_path}")
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')
-
-    # since we already copied the ras2fim data, if it's available inside tempHucDataDir, we can just check for its availablity to do the job
+    # logging.info("Start src adjust ras2fim rating")
+    # print(f"Logs will be saved to {log_file_path}")
     huc = os.path.basename(os.path.normpath(huc_dir))
-    csv_elev = 'ras_elev_table.csv'
-    ras_elev_path = os.path.join(huc_dir, csv_elev)
 
-    if not os.path.exists(ras_elev_path):
-        logging.info(f'Skipping... RAS2FIM data is not available for huc {huc}')
-        return
+    try:
+        # since we already copied the ras2fim data, if it's available inside tempHucDataDir, we can just check for its availablity to do the job
+        csv_elev = 'ras_elev_table.csv'
+        ras_elev_path = os.path.join(huc_dir, csv_elev)
 
-    # huc_run_dir = os.path.join(run_dir, huc)
-    huc_ras_input_file = os.path.join(huc_dir, ras_rc_filename)
-    if not os.path.exists(huc_ras_input_file):
-        logging.info(f'Skipping... RAS2FIM rating curve data does not exist ({ras_rc_filename})')
-        return
+        if not os.path.exists(ras_elev_path):
+            logging.info(f'Skipping... RAS2FIM data is not available for huc {huc}')
+            return
 
-    logging.debug('Reading RAS2FIM point loc HAND elevation from ras_elev_table csv file...')
-    ras_elev_df = pd.read_csv(
-        ras_elev_path,
-        dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object},
-        engine="pyarrow"
-    )
+        # huc_run_dir = os.path.join(run_dir, huc)
+        huc_ras_input_file = os.path.join(huc_dir, ras_rc_filename)
+        if not os.path.exists(huc_ras_input_file):
+            logging.info(f'Skipping... RAS2FIM rating curve data does not exist ({ras_rc_filename})')
+            return
 
-    if ras_elev_df is None:
-        warn_err = 'WARNING: ras_elev_df not created - check that ' + csv_elev + ' files exist in huc_dir!'
-        logging.warning(warn_err)
-        return
+        logging.debug('Reading RAS2FIM point loc HAND elevation from ras_elev_table csv file...')
+        ras_elev_df = pd.read_csv(
+            ras_elev_path,
+            dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object},
+            engine="pyarrow"
+        )
 
-    if ras_elev_df.empty:
-        warn_err = 'WARNING: ras_elev_df is empty - check that ' + csv_elev + ' files exist in huc_dir!'
-        logging.warning(warn_err)
-        return
+        if ras_elev_df is None:
+            warn_err = 'WARNING: ras_elev_df not created - check that ' + csv_elev + ' files exist in huc_dir!'
+            logging.warning(warn_err)
+            return
 
-    print('This may take a few minutes...')
-    logging.debug("Starting create RAS2FIM rating db")
-    ras_df = create_ras2fim_rating_database(
-        huc_ras_input_file, ras_elev_df, nwm_recurr_filepath, log_dir, ras_rc_filename
-    )
+        if ras_elev_df.empty:
+            warn_err = 'WARNING: ras_elev_df is empty - check that ' + csv_elev + ' files exist in huc_dir!'
+            logging.warning(warn_err)
+            return
 
-    ## Create huc proc_list for multiprocessing and execute the update_rating_curve function
-    branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs)
+        print('This may take a few minutes...')
+        logging.debug("Starting create RAS2FIM rating db")
+        ras_df = create_ras2fim_rating_database(
+            huc_ras_input_file, ras_elev_df, nwm_recurr_filepath, log_dir, ras_rc_filename
+        )
 
-    ## Record run time and close log file
-    logging.debug('########################################################')
-    end_time = dt.datetime.now()
-    logging.debug('END TIME: ' + str(end_time))
-    tot_run_time = end_time - begin_time
-    logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
-    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
+        ## Create huc proc_list for multiprocessing and execute the update_rating_curve function
+        branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs)
+
+        ## Record run time and close log file
+        end_time = dt.datetime.now()
+        tot_run_time = end_time - begin_time
+        logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+    except Exception:
+        logging.critical("-----------------------")
+        logging.critical(f" {huc} has an error in aggregate branches to huc.")
+        logging.critical(traceback.format_exc())
+        sys.exit(1)
+    finally:
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

@@ -252,7 +252,7 @@ RUN echo "++++++++++++++++++++++++++++++++++++++++++++++" \
     && echo "Stage 2: Configure Whitebox: $(date)"
 # ----------------------------------
 # +++ Whitebox
-ENV WBT_EXE_PATH=/usr/local/lib/python3.12/dist-packages/whitebox/WBT/whitebox_tools
+# ENV WBT_EXE_PATH=/usr/local/lib/python3.12/dist-packages/whitebox/WBT/whitebox_tools
 # This line force whitebox to download just once when the docker image just once
 # at the time the image is created. Running the python command below detects your /usr/local/...
 # realizes it requires download, downloads it and bakes it into the image layer.

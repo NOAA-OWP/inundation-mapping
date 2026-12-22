@@ -109,7 +109,7 @@ def variable_mannings_calc(
 
         ## Calculate subdiv geometry variables
         log_text.append(
-            'Calculating subdiv variables for SRC: ' + str(huc) + '  branch id: ' + str(branch_id) + '\n'
+            'Calculating subdiv variables for SRC: ' + str(huc) + '  branch id: ' + str(branch_id)
         )
         df_src = subdiv_geometry(df_src_orig)
 
@@ -385,7 +385,10 @@ def multi_process(procs_list, branch_jobs):
             in_error = True
         else:
             for item in log_text_list:
-                logging.debug(item)  # Note.. debug (log file only, not screen) type
+                if "WARNING" in item.upper():
+                    logging.debug(item)  # Note.. debug (log file only, not screen) type
+                else:
+                    logging.warning(item)
 
     # logging.debug("branch processing completed with log updates")
 
@@ -400,8 +403,6 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_prefix = "subdiv_chan_obank_src"
     setup_file_logger(log_dir, log_file_prefix)
-    logging.debug("Start subdiv_chan_obank_src")
-    logging.debug('#########################################################')
 
     ## Check that the input fim_dir exists
     # assert os.path.isdir(fim_dir), 'ERROR: could not find the input fim_dir location: ' + str(fim_dir)
@@ -449,15 +450,11 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
                     }
                     procs_list.append(args)
                 else:
-                    msg = (
-                        'HUC: '
-                        + str(huc)
-                        + '  branch id: '
-                        + str(branch_id)
-                        + '\nWARNING --> can not find required file (src_full_crosswalked_bankfull_*.csv '
-                        + 'or hydroTable_*.csv) in the fim output dir: '
-                        + str(branch_dir)
-                        + ' - skipping this branch!!!'
+                    msg = (f"""
+                        HUC: {str(huc)} - branch id: {str(branch_id)}
+                        WARNING --> can not find required file (src_full_crosswalked_bankfull_*.csv 
+                           or hydroTable_*.csv) in the fim output dir: {str(branch_dir)}
+                        - skipping this branch!!!"""
                     )
                     logging.warning(msg)
 
@@ -467,13 +464,14 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
                 print("Aborting....")
                 sys.exit(1)
             logging.debug("End of processing subdiv_chan_obank_src")
-            cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
     except Exception:
         logging.critical(f"Critical Error while processing subdiv_chan_obank_src for {huc_dir}")
         logging.critical(traceback.format_exc())
-        logging.info("")
         sys.exit(1)
+    finally:
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files        
+   
 
 
 if __name__ == '__main__':

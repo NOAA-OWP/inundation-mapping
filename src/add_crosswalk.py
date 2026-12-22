@@ -476,6 +476,7 @@ def add_crosswalk(
         output_flows.loc[:, ['HydroID', 'LakeID']], how='left', on='HydroID'
     )
     output_hydro_table['LakeID'] = output_hydro_table['LakeID'].astype(int)
+    output_hydro_table['order_'] = output_hydro_table['order_'].astype(int)
     output_hydro_table = output_hydro_table.rename(columns={'HUC8': 'HUC'})
     if output_hydro_table.HUC.dtype != 'str':
         output_hydro_table.HUC = output_hydro_table.HUC.astype(str)
@@ -517,6 +518,11 @@ def add_crosswalk(
     output_src.to_csv(output_src_fileName, index=False)
     output_crosswalk.to_csv(output_crosswalk_fileName, index=False)
     output_hydro_table.to_csv(output_hydro_table_fileName, index=False)
+
+    # Temp test (dec 2026)
+    # as some downstream tools edit this file, lets keep a copy as it was raw for a quick test
+    orig_output_hydro_table_fileName = output_hydro_table_fileName.replace(".csv", "_orig.csv")
+    output_hydro_table.to_csv(orig_output_hydro_table_fileName, index=False)
 
     with open(output_src_json_fileName, 'w') as f:
         json.dump(output_src_json, f, sort_keys=True, indent=2)

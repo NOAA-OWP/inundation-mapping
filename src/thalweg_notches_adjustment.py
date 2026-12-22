@@ -297,14 +297,15 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
 
         huc = os.path.basename(os.path.normpath(huc_dir))
         apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval)
-        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
-
+        
     except Exception:
         # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
         # Then it can be scanned in the error system based on solely the "tee" file
         logging.error(f"An exception occurred while processing thalweg notch adjustments for {huc_dir}.")
         logging.error(f"Details: {traceback.format_exc()}")
         sys.exit(1)
+    finally:
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

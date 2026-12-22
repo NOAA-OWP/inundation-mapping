@@ -679,7 +679,7 @@ def aggregate_by_huc(
 
     overall_start_dt = datetime.now(dt.timezone.utc)
     logging.info(f"Agg branches to huc Started: {overall_start_dt.strftime("%m/%d/%Y %H:%M:%S")}")
-    logging.debug(f"Args submitted were: {local_vals}\n")
+    logging.debug(f"Args submitted were: {local_vals}")
 
     # get hucnumber
     huc_id = os.path.basename(os.path.normpath(huc_dir))

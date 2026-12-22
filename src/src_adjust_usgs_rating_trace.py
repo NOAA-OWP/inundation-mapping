@@ -56,14 +56,13 @@ def create_usgs_rating_database(
 ):
     start_time = dt.datetime.now()
     logging.info('Reading USGS rating curve from csv...')
-    logging.debug('Processing database for USGS flow/WSE at NWM flow recur intervals...')
+    # logging.debug('Processing database for USGS flow/WSE at NWM flow recur intervals...')
 
     col_usgs = ["location_id", "flow", "stage", "elevation_navd88"]
     # usgs_rc_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
     usgs_rc_df = pd.read_csv(
         usgs_rc_filepath, dtype={'location_id': "string"}, usecols=col_usgs,
     )  # , nrows=30000, engine="pyarrow")    
-    logging.debug('Duration (read usgs_rc_csv): {}'.format(dt.datetime.now() - start_time))
 
     # usgs_sites_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
     # acceptable_sites = pd.read_csv(usgs_sites_filepath, dtype={'location_id': "string"}, engine="pyarrow")
@@ -155,7 +154,6 @@ def create_usgs_rating_database(
         if merge_df['hydroid'].isnull().values.any():
 
             # TODO: Nov 2026: Should this raise an exception? or at least return? or at least a continue?
-
             logging.debug('HUC: ' + str(merge_df['huc']) + ' --> Null values found in "hydroid"')
 
         # Create dataframe with crosswalked USGS flow and NWM recurr flow &
@@ -189,21 +187,27 @@ def create_usgs_rating_database(
             ]
         ]
         final_df = pd.concat([final_df, calc_df], ignore_index=True)
+
+        # ---------------
         # Log any negative HAND elev values and remove from database
-
-        logging.debug('Warning: Negative HAND stage values -->')
-        logging.debug(calc_df[calc_df['hand'] < 0].to_string())
-        logging.debug("")
-
+        neg_stages_df = final_df[final_df['hand'] < 0]
+        if not neg_stages_df.empty:
+            logging.debug('Recs with negative HAND stage values -->')
+            logging.debug(neg_stages_df)
         final_df = final_df[final_df['hand'] > 0]
+
+        # ---------------
         # Log any signifant differences btw the NWM flow value and closest USGS rating flow
         # This ensures that we consistently sample the USGS rating curves at known intervals - NWM recur flow
-        logging.debug("Large variance (>10%) between NWM flow and closest USGS flow -->")
-        logging.debug(calc_df[calc_df['check_variance'] > 0.1].to_string())
-        logging.debug("")
+        var_df = final_df[final_df['check_variance'] > 0.1]
+        if not var_df.empty:
+            logging.debug("Recs with Large variance (>10%) between NWM flow and closest USGS flow -->")
+            logging.debug(var_df)
 
         final_df = final_df[final_df['check_variance'] < 0.1]
         final_df['submitter'] = 'usgs_rating_wrds_api_' + final_df['location_id'].astype(str)
+
+        # ---------------
         # Get datestamp from usgs rating curve file to use as coll_time attribute in hydroTable.csv
         datestamp = check_file_age(usgs_rc_filepath)
         final_df['coll_time'] = str(datestamp)[:15]
@@ -214,15 +218,13 @@ def create_usgs_rating_database(
     final_df.to_csv(os.path.join(log_dir, "usgs_rc_nwm_recurr.csv"), index=False)
     logging.debug("Saving usgs_rc_nwm_recurr.csv")
 
-    logging.debug("#########")
-    logging.debug('-- Total entries per USGS gage location -->')
-    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')
-    logging.debug(loc_id_df.to_string())
+    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')    
+    logging.debug(f'-- Total entries per USGS gage location --> {len(loc_id_df)}')
+    # logging.debug(loc_id_df.to_string())
 
-    logging.debug("#########")
-    logging.debug("Total entries per NWM recur value -->")
     recur_count_df = final_df.groupby(['nwm_recur']).size().reset_index(name='count')
-    logging.debug(recur_count_df.to_string())
+    logging.debug(f"Total entries per NWM recur value --> {len(recur_count_df)}")
+    # logging.debug(recur_count_df.to_string())
     return final_df
 
 
@@ -473,7 +475,10 @@ def branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs):
             in_error = True
         else:
             for item in log_text_list:
-                logging.debug(item)  # Note.. debug type (logs only)
+                if "WARNING" in item.upper():
+                    logging.debug(item)  # Note.. debug (log file only, not screen) type
+                else:
+                    logging.warning(item)
 
     # logging.debug("Processing completed with log updates")
 
@@ -499,14 +504,13 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
     setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start USGS rating curve adj")
     # print(f"Logs will be saved to {log_file_path}")
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')
 
     # It is fine that it is a hardcoded name.
     # It will always be this name at the huc level and fine if it does not exist
     csv_name = 'usgs_elev_table.csv'
     if not os.path.exists(os.path.join(huc_dir, csv_name)):
         logging.info(f'Skipping... No USGS calibration points exist (usgs_elev_table.csv) for huc {huc}')
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
         return
 
     logging.debug('Reading USGS gage HAND elevation from usgs_elev_table.csv file...')
@@ -518,6 +522,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
 
     if usgs_elev_df.empty:
         logging.warning(f"WARNING: usgs_elev_table.csv for {huc} is empty")
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
         return
     else:
         print('This may take a few minutes...')
@@ -532,6 +537,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
                 "Check log_usgs_rc_database.log for details. Skipping USGS rating curve adjustments."
             )
             logging.warning(warn_msg)
+            cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
             return
 
         else:
@@ -539,10 +545,7 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
             branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs)
 
     # Record run time and close log file
-    logging.debug('########################################################')
-    end_time = dt.datetime.now()
-    logging.debug('END TIME: ' + str(end_time))
-    tot_run_time = end_time - begin_time
+    tot_run_time = dt.datetime.now() - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
     cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 

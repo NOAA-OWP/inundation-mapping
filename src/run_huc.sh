@@ -404,6 +404,7 @@ if [ -f $branchSummaryLogFile ]; then
     # Adjust branch summary parallel log to more readable format
     # Changing the 3rd col (Starttime from epoch time to human readable d/t)
     # and 4th column from seconds and milliseconds to min
+    # Also checks if any job exited with a non-zero status in column 7
     awk 'BEGIN {
         FS="\t"
         OFS="\t"
@@ -419,9 +420,15 @@ if [ -f $branchSummaryLogFile ]; then
     }' "$branchSummaryLogFile" > "$branchSummaryLog_Adj_File"
 fi
 
-# TODO: Jul 2026: Add a test to see if we have any valid completed branches so we can issues a special
-# new status code of 6x (need a new one), that we can catch better. Low priority
-# It is continuing on to the calibrate tools even though it does not need too.
+# Check column 7 (Exitval) for any non-zero exit code after the header row. 
+# Note: process_branch is carefully manaaging codes and changing its acceptable errors to become
+# as zero so other branches can continue.
+branch_status=$(awk -F'\t' '
+    NR > 1 && $7 != 0 { failed = 1 }
+    END { print (failed ? "FAILED" : "PASS") }
+' "$branchSummaryLogFile")
+
+# we will do cleanup first, then use the branch_status to stop processing if applicable
 
 # -------------------
 branches="$(Calc_Time ${branch_processing_start_time})"
@@ -429,15 +436,23 @@ branches_percent="$(Calc_Time_Minutes_in_Percent ${branch_processing_start_time}
 
 ## REMOVE FILES FROM DENY LIST ##
 if [[ -f "${deny_unit_list}" ]]; then
-    echo -e "${startDiv}[$(ts)] - Remove files ${hucNumber}"
+    echo -e "${startDiv}[$(ts)] - Removing branch deny list files ${hucNumber}"
     python3 $srcDir/outputs_cleanup.py -d $tempHucDataDir -l $deny_unit_list -b $hucNumber
+fi
+
+if [[ "$branch_status" == "FAILED" ]]; then
+    echo "At least one branch returned a critical error and requires stopping huc processing."
 fi
 
 # -------------------
 ## ADJUST CALIBRATION
 ## call src adjustments..Pass False as an argument to flag it is not a rerun of calibration. 
 echo -e "${startDiv}[$(ts)] - Starting Calibration Processing ${hucNumber}"
-$srcDir/calibrate_rating_curves.sh "False" $jobBranchLimit $hucNumber
+if [[ "$branch_status" == "FAILED" ]]; then
+    echo "... Skipping Calibration due to critical branch failure"
+else
+    $srcDir/calibrate_rating_curves.sh "False" $jobBranchLimit $hucNumber
+fi
 
 # -------------------
 ## Start the local csv branch list

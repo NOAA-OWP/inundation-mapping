@@ -104,15 +104,7 @@ def update_rating_curve(
     log_text = []
     in_error = False
 
-    msg = (
-        "Processing "
-        + str(source_tag)
-        + " calibration for huc --> "
-        + str(huc)
-        + '  branch id: '
-        + str(branch_id)
-    )
-    # print(msg)
+    msg = (f'Processing {str(source_tag)} calibration for huc --> {str(huc)} - branch id: {str(branch_id)}')
     log_text.append(msg)
 
     try:
@@ -132,15 +124,25 @@ def update_rating_curve(
         elif source_tag == 'ras2fim_rating':
             calb_type = 'calb_coef_ras2fim'
         else:
-            log_text.append("WARNING - unknown calibration data source type: " + str(source_tag))
+            raise Exception("Unknown calibration data source type: " + str(source_tag))
 
         ## Read in the hydroTable.csv and check wether it has previously been updated
         # (rename default columns if needed)
+
         df_htable = pd.read_csv(
             htable_path,
             dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object},
             engine="pyarrow"
         )
+
+        from datetime import datetime, timezone
+        file_dt_string = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+        temp_name = htable_path.replace(".csv", f"{source_tag}_t1_{file_dt_string}.csv")
+        df_htable.to_csv(temp_name)
+        print(f"saving {temp_name}")
+
+        
+        
         df_prev_adj = pd.DataFrame()  # initialize empty df for populating/checking later
         if 'precalb_discharge_cms' not in df_htable.columns:  # need this column to exist before continuing
             df_htable['calb_applied'] = False
@@ -156,12 +158,15 @@ def update_rating_curve(
         ):  # check if there are not valid values in the column (True = no previous calibration outputs)
             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
 
+            print("inside if isnull.values.any")
+
         ## The section below allows for previous calibration modifications (i.e. usgs rating calbs) to be
         #  available in the final calibration outputs
         # Check if the merge_prev_adj setting is True and there are valid 'calb_coef_final' values from previous
         # calibration outputs
         if merge_prev_adj and not df_htable['calb_coef_final'].isnull().all():
             # Create a subset of hydrotable with previous adjusted SRC attributes
+            print("inside if merge_prev_adj")
             df_prev_adj_htable = df_htable.copy()[
                 ['HydroID', 'submitter', 'last_updated', 'obs_source', 'calb_coef_final']
             ]
@@ -314,7 +319,7 @@ def update_rating_curve(
         ## Check that there are valid entries in the calculate roughness df after filtering
         if df_nvalues.empty:
             msg = (
-                'ALERT!! HUC: '
+                'WARNING!! HUC: '
                 + str(huc)
                 + '  branch id: '
                 + str(branch_id)
@@ -487,7 +492,7 @@ def update_rating_curve(
                     except Exception as e:
                         warning_message = (
                             "WARNING occurred while writing to catchments GeoParquet "
-                            f"for huc: {huc} & branch id: {branch_id}"
+                            f"for huc: {huc} & branch id: {branch_id} - Will try second save attempt."
                         )
                         print(warning_message)
                         log_text.append(warning_message)
@@ -503,7 +508,8 @@ def update_rating_curve(
                             )
                             log_text.append('Successful second attempt to write output_catchments GeoParquet')
                         except Exception as e:
-                            second_attempt_error_message = "ERROR: Failed to write to catchments GeoParquet file even after deleting the original"
+                            second_attempt_error_message = "ERROR: Failed to write to catchments GeoParquet"
+                            " file even after deleting the original"
                             print(second_attempt_error_message)
                             log_text.append(second_attempt_error_message)
                             log_text.append(f"Second attempt error details: {e}")
@@ -601,7 +607,6 @@ def update_rating_curve(
         log_text.append(msg)
 
     log_text.append('  Completed: ' + str(huc) + ' --> branch: ' + str(branch_id))
-    log_text.append('#########################################################')
     # print("Completed huc: " + str(huc) + ' --> branch: ' + str(branch_id))
     return log_text, in_error
 

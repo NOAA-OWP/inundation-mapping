@@ -13,19 +13,53 @@
 # This script does not need its own trap if there are errors on this page
 # because, as mentioned, it auto goes to screen, then log rollups and usign l_echo has no value.
 
+###############################
+## Return status Codes:
+#   As per bash standards, an exit code of 0 is success
+#   but we will override the usage of an exit code from this script, to the bash parallel in run_huc.sh
+#   Some of the exceptions and errors we catch such as 61,  64 and 65 are "acceptable" errors. We just
+#   Log them with special codes and continue with processing the rest of the branches and the huc continues
+#   processing.  For an "acceptable" code, we will override its exit code from process_branch to be a code
+#   of 0 (success).
+
+#   However... if this script returns anything else, we will let it return an exit code of 1 which tells
+#   run_huc.sh to stop further process and skip to cleanup.
+
+###############################
+
 runName=$1
 hucNumber=$2
 branchId=$3
 
 source $srcDir/bash_functions.env
 
+# Sets the exit code with a default value, meaning "unset"
+# If the script completes successfully, this will become the value of 0.
+# Otherwise, the code should be the value of 1 which tells run_huc to stop processing
+# after all branches are done
+BRANCH_EXIT_CODE=99
+
 cleanup() {
-    # 1. Clear out any remaining background jobs safely
-    trap - EXIT
-    (setsid kill 0 2>/dev/null) &
+    # # 1. Clear out any remaining background jobs safely
+    # trap - EXIT
+    # (setsid kill 0 2>/dev/null) &
+    # bg_pid=$!
     
-    # 2. Hardcode a successful exit status
-    exit 0  
+    # wait "$bg_pid"
+    # bg_exit_code=$?
+    # echo "Background job exited with: $exit_code"
+
+    if (( BRANCH_EXIT_CODE == 99 )); then
+        # see if it picked up an error code while shutting down the child process under process_branch
+        if (( bg_pid != 0 )); then
+            BRANCH_EXIT_CODE=bg_exit_code 
+        else
+            BRANCH_EXIT_CODE=0  # success
+        fi
+    fi
+
+    exit $BRANCH_EXIT_CODE
+
 }
 # Attach the cleanup function to both standard EXIT and termination signals
 trap cleanup EXIT SIGTERM SIGINT
@@ -84,7 +118,8 @@ do
         # rm -rf $tempHucDataDir/branches/$branchId/   # keep for debugging
     elif [ $code -ne 0 ]; then
         l_echo $branch_log_file_name
-        l_echo "***** ERROR - Unknown Exit status: $code detected for [[BranchID: $branchId]] *****" "${branch_log_file_name}"
+        l_echo "***** ERROR - Exit status: $code detected for [[BranchID: $branchId]] *****" "${branch_log_file_name}"
+        BRANCH_EXIT_CODE=1
     fi
 done
 
@@ -93,4 +128,3 @@ date -u
 Calc_Duration "Branch processing duration : " $branch_start_time "${branch_log_file_name}"
 l_echo "++++++++++++++++++++++++++++++++++++" "${branch_log_file_name}"
 l_echo "" "${branch_log_file_name}"
-exit 0

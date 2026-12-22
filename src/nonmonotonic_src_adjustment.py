@@ -274,8 +274,6 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
     log_file_prefix = "subdiv_src_nonmonotonic_src_adjustment"
     setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start of processing nonmonotonic adjs")
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')
 
     try:
         huc = os.path.basename(os.path.normpath(huc_dir))
@@ -291,7 +289,6 @@ def process_nonmonotonic_src_adjustment(huc_dir, strm_order):  # bankfull_flows_
         logging.info("End of processing nonmonotonic adjs")
         ## Record run time and close log file
         end_time = dt.datetime.now()
-        logging.debug('END TIME: ' + str(end_time) + '\n')
         tot_run_time = end_time - begin_time
         logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
         cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files

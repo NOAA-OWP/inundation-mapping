@@ -675,19 +675,13 @@ def process_longitudinal_flow_adjustment(huc_dir):
     setup_file_logger(log_dir, log_file_prefix)
     begin_time = dt.datetime.now(dt.timezone.utc)
 
-    logging.debug('START TIME: ' + str(begin_time))
-    logging.debug('#########################################################')
-    logging.debug("")
-
     # Find applicable HUCs to apply longitudinal filter
     # fim_hucs = [h for h in os.listdir(fim_dir) if re.match(r'\d{8}', h)]
 
     huc = os.path.basename(os.path.normpath(huc_dir))
     apply_longitudinal_dischage_adjustment(huc_dir, huc)
 
-    logging.debug("End of processing identify_src_bankful")
     end_time = dt.datetime.now(dt.timezone.utc)
-    logging.debug('END TIME: ' + str(end_time))
     tot_run_time = end_time - begin_time
     logging.debug('TOTAL RUN TIME: ' + str(tot_run_time).split('.')[0])
     cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files

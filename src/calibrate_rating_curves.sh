@@ -49,11 +49,17 @@ else
 fi
 echo "---- Started: `date -u`"
 
+
+# echo "debug stop"
+# exit 1
+
 # Check if it is a calibration rerun or not
 if [ "$calibration_rerun" = "true" ]; then
     echo -e "${startDiv}[$(ts)] - Reseting hydroTable & scr_full_crosswalked for branches"
     python3 $srcDir/reset_htable_src.py -huc-dir "${tempHucDataDir}"
 fi
+
+
 
 ## RUN AGGREGATE BRANCH ELEV TABLES ##
 echo -e "${startDiv}[$(ts)] - Processing usgs & ras2fim elev table aggregation (aggregate_branches_to_huc)"
@@ -70,9 +76,6 @@ if [ "$logitudinal_filter" = "True" ]; then
     echo -e "${startDiv}[$(ts)] - Performing longitudinal discharge adjustment routine"
     python3 $srcDir/longitudinal_flow_adjustment.py -huc-dir $tempHucDataDir
 fi
-
-# echo "error - aborting"
-# exit 1
 
 ## RUN BATHYMETRY ADJUSTMENT ROUTINE ##
 ## TODO: Dec 2026: Bathy temp disabled until a seperate PR from Heidi comes in via later PR's
@@ -115,6 +118,10 @@ if [ "$nonmonotonic_src_adjustment" = "True" ]; then
         -huc-dir $tempHucDataDir
 fi
 
+# echo "debug stop"
+# exit 1
+
+
 ## RUN SYNTHETIC RATING CURVE CALIBRATION W/ USGS GAGE RATING CURVES ##
 if [ "$src_adjust_usgs" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
     echo -e "${startDiv}[$(ts)] - Performing SRC adjustments using USGS rating curve database"
@@ -127,6 +134,9 @@ if [ "$src_adjust_usgs" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
         -jb $jobBranchLimit 
 fi
 
+# echo "debug stop"
+# exit 1
+
 ## RUN SYNTHETIC RATING CURVE CALIBRATION W/ RAS2FIM CROSS SECTION RATING CURVES ##
 if [ "$src_adjust_ras2fim" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
     echo -e "${startDiv}[$(ts)] - Performing SRC adjustments using ras2fim rating curve database"
@@ -137,6 +147,10 @@ if [ "$src_adjust_ras2fim" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
         -nwm-recur $nwm_recur_file \
         -jb $jobBranchLimit
 fi
+
+# echo "debug stop"
+# exit 1
+
 
 ## RUN SYNTHETIC RATING CURVE CALIBRATION W/ BENCHMARK POINTS (.parquet files) ##
 if [ "$src_adjust_spatial" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
