@@ -67,6 +67,170 @@ So `run_with_mp` (our shared parallel-processing helper) now supports an optiona
 - `src/heal_bridges_osm.py` — adjusted to read the new GeoParquet format.
 - `src/process_roads_fimpact.py` — adjusted to read the new GeoParquet format.
 - `src/bash_variables.env` — updated bridge data version and preclip version; added `osm_roads_per_huc_dir`; removed the now-unused `osm_roads`, `osm_roads_alaska`, `osm_roads_guam`, `osm_roads_americansamoa` vars.
+## v4.10.x.x - 2026-07-27 - [PR#1899](https://github.com/NOAA-OWP/inundation-mapping/pull/1899)
+
+Adds three new HUC8s in Alaska for Fairbanks (`19080306` and `19080307`) and Juneau (`19010301`). These data are derived from IFSAR 5-meter DTMs acquired from the State of Alaska Division of Geological and Geophysical Surveys (DGGS) and vector features (flowpaths, catchments, and lakes) from GEOGLOWS. These data are combined into a subregion called "North Alaska" to differentiate them from the "South Alaska" subregion around Anchorage based on DEMs from 3DEP and NHDPlusHR vector data. The two subregion datasets are combined into one "Alaska" region where possible. This naming convention has been propagated through the codebase as well as the EFS inputs. To generate the new inputs, preclipped vectors from `20260925` were copied to `20261118`, and the three new HUCs were regenerated with this PR's code and copied into that folder. Because the North Alaska DEMs are clipped to the HUC8 boundaries, the preclip buffers for these HUCs are clipped to the DEM domain and are only slightly larger than the HUCs. Note that because these new HUCs are outside of the NWM domain, NWM recurrence flows are not available and FIMpacts cannot be generated yet.
+
+Additionally, extensive modularization and reorganization of preprocessing scripts and input data occurred:
+
+- Orchestration & Workflow Separation: Relocated top-level controller scripts from `data/` to `workflows/data/` (`preprocess_NorthAlaska.py` and `preprocess_PacificIslands.py`). Decoupled embedded logic into distinct, modular 4-stage pipelines (DEM, WBD, Hydrography, NFHL) with execution flags (`--skip-dem`, `--skip-wbd`, `--skip-hydro`, `--skip-nfhl`) to enable independent step execution and targeted dry-runs.
+
+- Elevation Preprocessing Modularization: Extracted raster extraction, reprojection, and unit conversion (cm to m) for Pacific Island NED snapshots into a standalone module (`data/elevation/preprocess_nhdplus_ned.py`), aligning with the existing DGGS IFSAR module (`data/elevation/preprocess_dggs_ifsar.py`).
+
+- Hydrography Vector Decoupling: Separated hydrography processing from regional boundaries and orchestrators. Created dedicated modules for North Alaska reference fabric hydrography (`data/hydrography/preprocess_nhdplus_NorthAlaska.py`) and Pacific Island snapshots (`data/hydrography/preprocess_nhdplus_pi.py`), standardizing layer naming (`ID`, `to`, `order_`, `Lake`), coastline sink routing, and headwater derivation.
+
+- FEMA NFHL Consolidation: Merged duplicate download routines and entry points into a consolidated module at `data/hazards/get_fema_nfhl.py`, providing both the high-level programmatic interface (`fetch_nfhl_by_hucs`) and the multiprocessing worker engine (`download_nfhl_wrapper`) with unified output routing.
+
+- VRT & DEM Domain Tooling: Standardized `/data/inputs/dems/vrt` as the single centralized directory for all regional DEM VRTs, pit-fill VRTs, and `DEM_Domain_*.parquet` polygon extent files. Created `src/utils/create_domain_vrt.py` as a multi-directory aggregator capable of stitching disparate source rasters across regions (such as North and South Alaska) into unified domain layers.
+
+- Code Standards & Linting Configuration: Updated repository linting rules in `pyproject.toml` (`[tool.flake8] per-file-ignores = "workflows/*: E402"`).
+
+### Additions
+
+- `data/`
+    - `elevation/`
+        - `preprocess_dggs_ifsar.py`: extracts, mosaics, reprojects, and clips DGGS IFSAR 5-meter DTMs to 10-meter HUC8 DEMs for the North Alaska region
+        - `preprocess_nhdplus_ned.py`: reprojects (now bilinear resampling to Float32; previously GDAL's default nearest neighbor), converts units (cm to m), and builds VRTs for NED snapshot DEMs for the Pacific Island region (extracted from `data/nhdplus/preprocess_nhdplus.py`)
+    - `hydrography/`
+        - `preprocess_nhdplus_NorthAlaska.py`: reprojects GEOGLOWS flowpaths, catchments, and lakes, joins lakes to flowpaths, and derives headwaters for North Alaska (`subset_to_region=False` keeps the whole reference fabric so HUC buffer areas used by preclipping are included)
+        - `preprocess_nhdplus_pi.py`: preprocesses NHDPlus streams, lakes, catchments, and headwaters for the Pacific Island region (extracted from `data/nhdplus/preprocess_nhdplus.py`)
+    - `watersheds/`
+        - `preprocess_wbd_ak.py` and `preprocess_wbd_pi.py`: subset and project WBD boundaries for the Alaska and Pacific Island regions, respectively
+- `src/utils/create_domain_vrt.py`: creates a VRT (`create_vrt_file()`) and DEM domain polygon (`polygonize_extent()`) from one or more source folders (e.g., combining North and South Alaska)
+- `workflows/data/`
+    - `preprocess_NorthAlaska.py`: orchestrates North Alaska preprocessing (DGGS IFSAR DEMs, WBD, and FEMA NFHL per region, then hydrography once for the whole reference fabric, writing the `*_Alaska.gpkg` files used by `bash_variables.env`)
+    - `preprocess_PacificIslands.py`: orchestrates Guam and American Samoa preprocessing (NED DEMs, WBD, hydrography, and FEMA NFHL); replaces `data/nhdplus/preprocess_nhdplus.py`
+
+### Removals
+
+- `data/nhdplus/preprocess_nhdplus.py`: split into the `data/elevation/`, `data/hydrography/`, `data/watersheds/`, and `workflows/data/` modules above
+
+### Changes
+
+- `.github/PULL_REQUEST_TEMPLATE.md`: fix spelling error
+- `config/huc_lists/full_huc_list.lst`: added new HUCs to full HUC list
+- `data/`
+    - `bridges/make_dem_dif_for_bridges.py`: updated to reflect new location of `create_vrt_file`
+    - `create_vrt_file.py`: moved to `src/utils/create_vrt_file.py` and updated to produce VRTs from multiple folders and save the output VRT to a specified location
+    - `get_sample_data.py`: selects North or South Alaska lakes by HUC
+    - `nfhl/download_fema_nfhl.py`: moved to `hazards/get_fema_nfhl.py` and updated URL
+    - `usgs/acquire_and_preprocess_3dep_dems.py`: removed DEM domain polygonization and the `skip_polygons` option (now done by `src/utils/create_domain_vrt.py`)
+    - `wbd/`
+        - `clip_vectors_to_wbd.py`: updated to work with GEOGLOWS data and the renamed `get_huc_vars()` keys. Streams whose downstream segment is outside the HUC buffer are always marked as outlets for North Alaska HUCs (other HUCs are unchanged). Drops the `HUC8` and `index_right` columns from GEOGLOWS flowpaths to avoid duplicate columns in spatial joins.
+        - `generate_pre_clip_fim_huc8.py`: renamed preclip flags (`nwm_lakes` → `lakes`, `nwm_streams_headwater` → `streams_headwater`, `nwm_catchments` → `catchments`) and updated comments
+        - `preprocess_wbd.py`: updated comments
+- `pyproject.toml`: allow `E402 module level import not at top of file` in workflow files
+- `src/`
+    - `bash_variables.env`: updated preclip date to `20261118`, moved DEM VRTs and DEM domains to `/data/inputs/dems/vrt`, and added North and South Alaska inputs
+    - `delineate_hydros_and_produce_HAND.sh`: updated for new `polygonize_raster.py` arguments (`-i`, `-o`, `-f`)
+    - `run_huc.sh`: added comments and a log message
+    - `utils/`
+        - `polygonize_raster.py`: added `polygonize_extent()` to create the DEM domain; command-line arguments are now flags (`-i`, `-o`, `-f`)
+        - `shared_functions.py`: added `NORTH_ALASKA_HUCS`; `get_huc_vars()` selects North or South Alaska inputs by HUC and renames keys (`NLD` → `levees`, `nwm_catchments` → `catchments`)
+- `tools/`
+    - `catfim/vis_categorical_fim.py`: added a TODO noting the DEM path is out of date
+    - `run_test_case_mannN_optz_func.py`: uses `get_huc_vars()` for the Alaska lakes mask (replaces the removed `input_nwm_lakes_Alaska`)
+
+## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
+
+This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 
+
+### Additions
+- `data/osm/pull_osm_pits.py`: Script to download, extract, and output OSM features (polygons) relevant for pit detection/filling. Input to `pit_detect_fill.py`
+
+### Changes
+- `data/usgs/pit_detect_fill.py`: Updated `OSM_MIN_MED_DEPTH` parameter from 4.0m to 2.0m to capture more desired areas for pit filling. Added additional logging. Added output parquet file with polygons of all pit filled areas for helpful reference (not a required input file).
+- `src/bash_variables.env`: Updated pathing to new pit filled DEM rasters.
+<br/>
+
+## v4.10.4.2 - 2026-12-18 - [PR#1935](https://github.com/NOAA-OWP/inundation-mapping/pull/1935)
+
+Remove numba runtime dependency for LoFi.
+
+### Changes
+- `tools/lofi/probabilistic_distribution_parameters.py`: Replace numba code with vectorized numpy.
+- `tools/inundation.py`: Replace numba code with vectorized numpy.
+<br/>
+
+## v4.10.4.1 - 2026-12-14 - [PR#1968](https://github.com/NOAA-OWP/inundation-mapping/pull/1968)
+
+### The files changes were pre-merged into 4.10.4.0 and these file changes are embedded in it.
+
+
+Updates the WRDS data download script so it pulls metadata and thresholds from the WRDS API if `riverpoint = True` for a site rather than if `forecast site = True`.  This will increase the amount of sites that we produce CatFIM for.
+
+### Changes
+- `tools/catfim/catfim_sites_compare.py`: Update method for finding CatFIM output files.
+- `tools/catfim/generate_categorical_fim.py`: Update outputs for `load_nwm_metdata()`.
+- `tools/tools_shared_functions.py`: Added print statements to `get_metadata()`.
+- `data/wrds/download_process_wrds.py`: Implemented logging into function. Changed metadata download to get sites where `riverpoint = True` (rather than `forecast = True`) and so metadata download happens in small groups of sites rather than all at once. Cleaned up docstrings.
+<br/>
+
+## v4.10.4.0 - 2026-12-14 - [PR#1970](https://github.com/NOAA-OWP/inundation-mapping/pull/1970)
+
+Updates the stage-based CatFIM HUC-level processing and mapping scripts to have a more accurate altitude filter and to calculate more statistics around the WSE values. This update also fixes a bug in the interval calculation wherein the code was using the uncorrected WSE to generate the interval values for WSE-corrected sites, which was causing those sites to have extremely over-inundated intervals (even though the non-interval polygons looked fine) (Figure 1).
+
+### Changes
+- `src/bash_variables.env`: Updated formatting. Updated paths to WRDS data inputs.
+- `tools/catfim/catfim_combine_final_outputs.py`: Fixed column name error. Added col type logging.
+- `tools/catfim/catfim_process_huc.py`: Updated LID altitude-based filtering to remove exclusion of sites with a gage "zero" datum of 0.0. Updated logging for elevation discrepancy warnings.
+- `tools/catfim/catfim_shared_functions.py`: Fixed column name error.
+- `tools/catfim/generate_categorical_fim_mapping.py`:  Fixed interval error (where intervals weren't reflecting WSE correction).
+- `tools/catfim/README.md`: Updated documentation about filtering and cleaned up formatting.
+<br/>
+
+
+## 4.10.3.3 - 2026-12-14 - [PR#1965](https://github.com/NOAA-OWP/inundation-mapping/pull/1965)
+
+This PR updates the Ripple whitelist and domains  for HydroVIS November Release. The workflow includes:
+
+1. Set initial validity of NWM streams: Exclude blacklisted streams and streams without a valid library path, unless they are identified as bridges.
+
+2. Validate HUC assignments: Check against the reference hydrofabric. Reject duplicate rows with incorrect HUCs, while allowing duplicated streams whose assigned HUCs all fail the reference match.
+
+3. Check raster coverage: Merge available valid-stream domain.tif files by collection and flag non-blacklisted streams with less than 99% coverage.
+
+4. Apply the headwater exception: Identify streams with no upstream contributors and require coverage of their entire downstream 40%, **including the outlet**.
+
+5. Recheck gaps using model polygons: Use each stream’s own model domain; headwaters may also receive coverage from already-valid models.
+
+6. Check bridges without library paths: Require eligible bridges to have 99% coverage by their own model, and invalidate remaining raster/model gaps.
+
+7. Build valid domains and restore covered streams: Remove disconnected polygon parts that intersect no valid stream, merge the retained domains, and restore eligible gap-excluded streams with 100% coverage, preserving other exclusions.
+
+8. Require valid neighbors: Streams without valid library paths must have at least one valid immediate upstream reach and a valid downstream reach. Repeat until no retained stream depends on a newly invalid neighbor.
+
+9. Save timestamped outputs of the whitelist CSV, valid/invalid stream GeoPackages, valid/merged domain GeoPackages, and valid-domain GeoParquet. 
+
+### Changes
+- `/data/ripple`
+    - remove_blacklisted_streams_and_ripple_model_domain_gaps.py: The whole workflow has been changed.
+    - terrain_agreement_metrics_analysis.py
+<br/>
+
+## v4.10.3.2 - 2026-11-06 - [PR##1946](https://github.com/NOAA-OWP/inundation-mapping/pull/1946)
+
+Bug fix for a missing `nhdplus_path` variable when running Guam in `data/nhdplus/preprocess_nhdplus.py`.
+
+### Changes
+
+- `data/nhdplus/preprocess_nhdplus.py`: Restructured the variables that build the file paths.
+
+<br/>
+
+## 4.10.3.1 - 2026-10-21 - [PR#1939](https://github.com/NOAA-OWP/inundation-mapping/pull/1939)
+
+Refactor to meet HydroVIS needs. We are trying to have all projects that feed into HydroVIS meet the following criteria:
+
+- All scripts have a modular entry point (i.e. a function that can be imported and called to perform the core logic)
+- No inputs to said modular entry point are paths to files that must be read. Any such case should be replaced with a pandas.DataFrame passed directly. If unavoidable, and as needed for intermediate processing, then all reads should be filesystem agnostic (ideally using fsspec).
+- The modular entry point does not write output files, but rather returns a pandas.DataFrame or other in-memory Pythonic objects.
+
+### Changes
+- File reads/writes now handled only on CLI entry point (i.e. `if __name__ == "__main__"`)
+- The `optimized_flash_flow_conflation` module entry point updated to:
+  - Accept a pandas.DataFrame rather than the path to a file.
+  - Return a pandas.DataFrame rather than writing a file and return nothing directly
 <br/>
 
 ## 4.10.3.0 - 2026-10-16 - [PR#1959](https://github.com/NOAA-OWP/inundation-mapping/pull/1959)
@@ -165,7 +329,7 @@ This PR smooths out some outstanding quirks found after merging the CatFIM reorg
 - `tools/lofi/probabilistic_inundation.py`: Optimize src subdivision routine. 
 - `tools/lofi/probabilistic_version.py`: Update version of LoFI.
 - `tools/tools_shared_functions.py`: Import gval only when necessary.
-<br />
+
 
 ## v4.10.1.0 - 2026-08-21 - [PR#1869](https://github.com/NOAA-OWP/inundation-mapping/pull/1869)
 

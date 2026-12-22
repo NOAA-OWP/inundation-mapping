@@ -16,7 +16,7 @@ import rasterio
 from rasterio.features import rasterize
 from shapely.geometry import Point
 
-from data.create_vrt_file import create_vrt_file
+from src.utils.create_vrt_file import create_vrt_file
 from src.utils.shared_functions import run_with_mp, setup_mp_file_logger
 
 
