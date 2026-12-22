@@ -230,6 +230,10 @@ def split_flows_in_memory(
 
     split_flows_gdf = split_flows_gdf.query("From_Node != To_Node").copy()
 
+    if len(split_flows_gdf) == 0:
+        print("There are no flowlines after stream order filtering.")
+        sys.exit(FIM_exit_codes.NO_FLOWLINES_EXIST.value)
+
     # 6. Generate Split Points Layer in-memory
     split_points = OrderedDict()
     for _, segment in split_flows_gdf.iterrows():

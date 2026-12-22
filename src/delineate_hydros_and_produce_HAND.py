@@ -123,7 +123,7 @@ def load_config_from_env_files() -> dict:
     # Define env files
     env_files = [PROJECT_ROOT / "config" / "params_template.env", SRC_DIR / "bash_variables.env"]
 
-    # 2. Parse key-value pairs from .env files (OVERWRITING os.environ defaults)
+    # 2. Parse key-value pairs from .env files (os.environ takes precedence)
     for env_file in env_files:
         if env_file.is_file():
             with open(env_file, "r", encoding="utf-8") as f:
@@ -135,7 +135,8 @@ def load_config_from_env_files() -> dict:
                     if m:
                         key = m.group(1).strip()
                         val = m.group(2).rsplit("#", 1)[0].strip().strip('"').strip("'")
-                        config[key] = val
+                        if key not in os.environ:
+                            config[key] = val
 
     # 3. Resolve nested variable interpolations (e.g. ${inputsDir}/path)
     pattern = re.compile(r"\$\{?([A-Za-z0-9_]+)\}?")
@@ -437,13 +438,13 @@ def delineate_and_produce_hand(
         nwm_streams_gdf = gpd.read_file(b_arg, engine="pyogrio")
 
     osm_bridges_path = tempHucDataDir / "osm_bridges_subset.gpkg"
-    osm_bridges_gdf = (
-        gpd.read_file(osm_bridges_path, engine="pyogrio") if osm_bridges_path.is_file() else None
-    )
 
-    buildings_subset_path = tempHucDataDir / "buildings_subset.gpkg"
+    buildings_subset_path = tempHucDataDir / "buildings_subset.parquet"
+    process_buildings = get_req("process_buildings_fimpact", bool)
     buildings_gdf = (
-        gpd.read_file(buildings_subset_path, engine="pyogrio") if buildings_subset_path.is_file() else None
+        gpd.read_parquet(buildings_subset_path)
+        if process_buildings and buildings_subset_path.is_file()
+        else None
     )
 
     # --- 1. MASK LEVEE-PROTECTED AREAS FROM DEM (In-Memory Python) ---
@@ -977,25 +978,20 @@ def delineate_and_produce_hand(
         log_step(
             f"--> [Step 22] Additional masking to REM raster to remove ocean/Glake areas {huc_number} {current_branch_id}"
         )
-        ds_landsea = gdal.Open(str(landsea_tif))
+        da_landsea = rxr.open_rasterio(landsea_tif).squeeze(drop=True)
+        da_rem = ds_rem_zero
 
-        arr_rem = ds_rem_zero.GetRasterBand(1).ReadAsArray().astype(np.float32)
-        arr_ls = ds_landsea.GetRasterBand(1).ReadAsArray().astype(np.float32)
-
-        # Landsea mask: multiply REM where landsea is valid, retain ndv elsewhere
-        calc_ls = np.where((arr_ls != ndv) & (arr_rem != ndv), arr_rem * arr_ls, ndv).astype(np.float32)
-
-        driver = gdal.GetDriverByName("MEM")
-        ds_rem_zero = driver.Create("", ds_rem_zero.RasterXSize, ds_rem_zero.RasterYSize, 1, gdal.GDT_Float32)
-        ds_rem_zero.SetGeoTransform(ds_dem_cond.GetGeoTransform())
-        ds_rem_zero.SetProjection(ds_dem_cond.GetProjectionRef())
-        ds_rem_zero.GetRasterBand(1).SetNoDataValue(ndv)
-        ds_rem_zero.GetRasterBand(1).WriteArray(calc_ls)
+        # Keep REM where it is valid and not ocean/Glake; everything else becomes ndv
+        ds_rem_zero = xr.where((da_landsea != ndv) & (da_rem != ndv), da_rem, ndv).astype(np.float32)
+        ds_rem_zero.rio.write_crs(da_rem.rio.crs, inplace=True)
+        ds_rem_zero.rio.write_transform(da_rem.rio.transform(), inplace=True)
 
         persist_dataset(
-            ds_rem_zero, tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif", srs_wkt
+            ds_rem_zero,
+            tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif",
+            srs_wkt,
+            nodata_val=ndv,
         )
-        ds_landsea = None
 
     # --- 23. HEAL HAND (NON-BRANCH ZERO) ---
     if is_healed_hand and current_branch_id != branch_zero_id:
@@ -1004,7 +1000,7 @@ def delineate_and_produce_hand(
         )
         ds_dem_orig = gdal.Open(str(tempCurrentBranchDataDir / f"dem_meters_{current_branch_id}.tif"))
         # ds_rem_zero = gdal_heal_hand_in_memory(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
-        heal_hand_rioxarray(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
+        ds_rem_zero = heal_hand_rioxarray(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
         persist_dataset(
             ds_rem_zero, tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif", srs_wkt
         )
@@ -1044,7 +1040,7 @@ def delineate_and_produce_hand(
     )
 
     src_base_csv = tempCurrentBranchDataDir / f"src_base_{current_branch_id}.csv"
-    small_segs_csv = tempCurrentBranchDataDir / f"small_stream_segments_{current_branch_id}.csv"
+    small_segs_csv = tempCurrentBranchDataDir / f"small_segments_{current_branch_id}.csv"
 
     out_catch_path = (
         tempCurrentBranchDataDir
@@ -1138,7 +1134,7 @@ def delineate_and_produce_hand(
 
         rem_tif = tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif"
         diff_tif = tempCurrentBranchDataDir / f"bridge_elev_diff_meters_{current_branch_id}.tif"
-        centroids_gpkg = tempCurrentBranchDataDir / f"osm_bridge_centroids_{current_branch_id}.gpkg"
+        centroids_gpkg = tempCurrentBranchDataDir / f"osm_bridge_centroids_{current_branch_id}.parquet"
 
         updated_rem_arr, rem_prof = heal_bridges_osm_in_memory(
             source_hand_raster=str(rem_tif),
@@ -1158,21 +1154,22 @@ def delineate_and_produce_hand(
         gc.collect()
 
     # --- Step 28: PROCESS ROAD FLOOD IMPACTS (In-Memory) ---
-    if osm_bridges_gdf is not None and not osm_bridges_gdf.empty:
+    osm_roads_path = tempHucDataDir / "osm_roads_subset.gpkg"
+    if osm_roads_path.is_file():
         log_step(
             f"--> [Step 28] Process road flood impact in-memory for HUC {huc_number} {current_branch_id}"
         )
 
         rem_tif = tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif"
-        road_impact_gpkg = tempCurrentBranchDataDir / f"osm_roads_impact_{current_branch_id}.gpkg"
+        road_impact_csv = tempCurrentBranchDataDir / f"osm_roads_fimpact_{current_branch_id}.csv"
 
         process_roads_fimpact_in_memory(
             rem_raster_path=str(rem_tif),
-            roads_gdf=osm_bridges_gdf,
+            roads_gdf=gpd.read_file(osm_roads_path, engine="pyogrio"),
             catchments_gdf=cross_catch_gdf,
-            hydrotable_df=hydro_table_df,
+            hydrotable_df=pd.DataFrame(),  # discharges are added in aggregate_branches_to_huc.py
             buffer_m=1.5,
-            output_gpkg_path=str(road_impact_gpkg),
+            output_gpkg_path=str(road_impact_csv),
         )
 
     # --- 29. PROCESS BUILDINGS FIMpact (In-Memory) ---

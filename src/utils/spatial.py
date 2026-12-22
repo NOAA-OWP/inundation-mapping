@@ -24,9 +24,6 @@ def sjoin(
 
     Ensures matching coordinate reference systems (CRS) before joining.
     """
-    if left_df.empty or right_df.empty:
-        return gpd.GeoDataFrame(columns=left_df.columns, crs=left_df.crs)
-
     # Ensure CRS alignment
     if left_df.crs != right_df.crs and left_df.crs is not None and right_df.crs is not None:
         right_df = right_df.to_crs(left_df.crs)
