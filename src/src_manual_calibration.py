@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
 import argparse
-import glob
 import os
 import shutil
 
 import numpy as np
 import pandas as pd
+
+from src.utils.shared_functions import get_valid_branch_ht_paths
 
 
 #################################
@@ -108,18 +109,12 @@ def manual_calibration(huc_dir: str, calibration_file: str):
             calib_hucs = manual_calib_df['HUC8'].unique()
             hucs = np.intersect1d(np.array([hucNumber]), calib_hucs)
 
+            huc_branches_dir = os.path.join(huc_dir, 'branches')
             for huc in hucs:
                 if huc in calib_hucs:
                     print(f'Updating hydrotable for {huc}')
 
-                    huc_branches_dir = os.path.join(huc_dir, 'branches')
-
-                    # Yes... Upper case T
-                    ht_branch_files = list(
-                        glob.glob(os.path.join(huc_branches_dir, '**/hydroTable_*.csv'), recursive=True)
-                    )
-                    ht_branch_files.sort()
-
+                    ht_branch_files = get_valid_branch_ht_paths(huc_dir)
                     for ht_file in ht_branch_files:
 
                         # Note: Saving a copy messes with other code which just looks for hydrotable_*.csv

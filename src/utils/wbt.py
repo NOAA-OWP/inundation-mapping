@@ -36,12 +36,12 @@ def get_wbt(temp_dir: str | Path, verbose: bool = True) -> WhiteboxTools:
 
     wbt = WhiteboxTools()
     
-    local_wbt_dir = Path(temp_dir) / "wbt"
+    local_wbt_dir = Path(os.path.join(temp_dir, "wbt"))
     local_wbt_dir.mkdir(parents=True, exist_ok=True)
 
     exe_name = "whitebox_tools.exe" if os.name == "nt" else "whitebox_tools"
-    src_bin = Path(wbt.exe_path) / exe_name
-    dst_bin = local_wbt_dir / exe_name
+    src_bin = Path(os.path.join(wbt.exe_path, exe_name))
+    dst_bin = Path(os.path.join(local_wbt_dir, exe_name))
 
     if not dst_bin.exists():
         dst_bin.symlink_to(src_bin)
@@ -60,10 +60,10 @@ def cleanup_wbt(wbt: WhiteboxTools | None, temp_dir: str | Path) -> None:
     Note: it does not delete the object itself. Use "del wbt" after calling this function.
     """
 
-    local_wbt_dir = Path(temp_dir) / "wbt"
+    local_wbt_dir = Path(os.path.join(temp_dir, "wbt"))
 
-    if local_wbt_dir:
-        shutil.rmtree(Path(local_wbt_dir), ignore_errors=True)
+    if local_wbt_dir.is_dir():
+        shutil.rmtree(local_wbt_dir, ignore_errors=True)
 
     if wbt is not None:
         wbt.exe_path = ""

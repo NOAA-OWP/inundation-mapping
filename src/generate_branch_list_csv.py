@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 
 import argparse
-import glob
 import os
 import pathlib
 
 import pandas as pd
+from src.utils.shared_functions import get_valid_branch_ids
 
 
 def generate_branch_list_csv(huc_id, output_branch_csv):
@@ -35,24 +35,19 @@ def generate_branch_list_csv(huc_id, output_branch_csv):
         raise ValueError("The huc_id does not appear to be an eight digit number")
 
     # figure out the huc folder pathing
-    huc_folder = os.path.dirname(output_branch_csv)
+    huc_folder = pathlib.Path(os.path.dirname(output_branch_csv))
+    valid_branch_ids = get_valid_branch_ids(huc_folder)
 
-    pattern = "**/branches/*/hydroTable_*.csv"
-    branch_elev_files = glob.glob(os.path.join(huc_folder, pattern), recursive=True)
+    df_branches = pd.DataFrame({
+        'huc': str(huc_id),
+        'branch_id': valid_branch_ids
+    })
 
-    branch_dfs_list = []
-    for file_name in branch_elev_files:
-        branch_id = pathlib.Path(file_name).parent.name
-        dir_rec = {'huc_id': huc_id, 'branch_id': branch_id}
-        df_branch = pd.DataFrame([dir_rec])
-        branch_dfs_list.append(df_branch)
+    print(f"There are {len(valid_branch_ids)} successful branches."
+          f" List saved at {output_branch_csv}", flush=True)
 
-    if len(branch_dfs_list) > 0:
-        df_branches = pd.concat(branch_dfs_list, ignore_index=True)
-        print(f"There are {len(branch_dfs_list)} successful branches", flush=True)
-
-        # Save the csv even if it is empty
-        df_branches.to_csv(output_branch_csv, index=False, header=False)
+    # Save the csv even if it is empty
+    df_branches.to_csv(output_branch_csv, index=False, header=False)
 
 
 if __name__ == '__main__':

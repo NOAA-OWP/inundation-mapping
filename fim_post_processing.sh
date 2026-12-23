@@ -136,6 +136,8 @@ python3 $srcDir/utils/post_process_error_report.py \
     -n $outputDestDir -o $all_errors_csv \
     -b $branch_accepted_exit_recs_csv > >(tee -a $pp_log_file_name) 2> >(tee -a $pp_error_log_file_name >&2)
 if [ $? -ne 0 ]; then exit 0; fi  # this will auto jump in error to the handle_exit    
+
+
 wait 
 
 ## ===============================
@@ -144,6 +146,8 @@ l_echo $startDiv"Concatenate all processing time files into a CSV file" $pp_log_
 csvFile=$outputDestDir/logs/total_duration_run_by_unit_all_HUCs.csv
 python3 $srcDir/duration_system.py -fim $outputDestDir -o $csvFile > >(tee -a $pp_log_file_name) 2> >(tee -a $pp_error_log_file_name >&2)
 if [ $? -ne 0 ]; then exit 0; fi  # this will auto jump in error to the handle_exit
+
+
 wait
 
 ## ===============================
@@ -153,6 +157,8 @@ l_echo $startDiv"Start branch aggregation" $pp_log_file_name
 python3 $srcDir/aggregate_branch_lists.py -d $outputDestDir \
     -f 'branch_ids.csv' -o $fim_inputs > >(tee -a $pp_log_file_name) 2> >(tee -a $pp_error_log_file_name >&2)
 if [ $? -ne 0 ]; then exit 0; fi  # this will auto jump in error to the handle_exit    
+
+
 wait
 
 ## ===============================
@@ -163,7 +169,9 @@ python3 $toolsDir/combine_crosswalk_tables.py \
     -d $outputDestDir \
     -o $outputDestDir/crosswalk_table.csv > >(tee -a $pp_log_file_name) 2> >(tee -a $pp_error_log_file_name >&2)
     # -o $outputDestDir/crosswalk_table.csv >> $pp_log_file_name 2>> $pp_error_log_file_name
-if [ $? -ne 0 ]; then exit 0; fi  # this will auto jump in error to the handle_exit    
+if [ $? -ne 0 ]; then exit 0; fi  # this will auto jump in error to the handle_exit  
+
+
 wait
 
 Tcount

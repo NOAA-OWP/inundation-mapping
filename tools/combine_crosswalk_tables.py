@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 
 import argparse
-import glob
 import os
 
 import pandas as pd
+
+from src.utils.shared_functions import get_valid_branch_ht_paths
 
 
 def combine_crosswalk_tables(data_directory, output_filename):
@@ -13,10 +14,11 @@ def combine_crosswalk_tables(data_directory, output_filename):
         HUC, BranchID, HydroID, feature_id, and LakeID
     """
 
-    file_list = sorted(glob.glob(os.path.join(data_directory, '*', 'branches', '*', 'hydroTable_*.csv')))
+    # file_list = sorted(glob.glob(os.path.join(data_directory, '*', 'branches', '*', 'hydroTable_*.csv')))
+    ht_branch_files = get_valid_branch_ht_paths(data_directory)
 
     dfs = list()
-    for filename in file_list:
+    for filename in ht_branch_files:
         if os.path.exists(filename):
             file_df = pd.read_csv(
                 filename, usecols=['HUC', 'HydroID', 'feature_id', 'LakeID'], dtype={'HUC': str}
