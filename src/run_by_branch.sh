@@ -157,19 +157,9 @@ args=(
 python3 "${srcDir}/utils/rasterize_parquet.py" "${args[@]}"
 
 ## PRODUCE THE REM AND OTHER HAND FILE OUTPUTS ##
-export hucNumber=$hucNumber
-export current_branch_id=$current_branch_id
-export tempCurrentBranchDataDir=$tempCurrentBranchDataDir
-export tempHucDataDir=$tempHucDataDir
-export ndv=$ndv
-export xmin=$xmin
-export ymin=$ymin
-export xmax=$xmax
-export ymax=$ymax
-export ncols=$ncols
-export nrows=$nrows
+export hucNumber current_branch_id tempCurrentBranchDataDir tempHucDataDir ndv xmin ymin xmax ymax ncols nrows
 
-echo "--> Executing delineate_hydros_and_produce_HAND.py for Branch ${branch_zero_id} ($hucNumber)"
+echo "--> Executing delineate_hydros_and_produce_HAND.py for Branch ${current_branch_id} ($hucNumber)"
 python3 ${srcDir}/delineate_hydros_and_produce_HAND.py \
     -l "branch" \
     -u "${hucNumber}" \

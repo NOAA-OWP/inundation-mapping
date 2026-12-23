@@ -114,6 +114,9 @@ def heal_bridges_osm_in_memory(
     bridge_centroids_path,
 ):
     """Pure In-Memory execution function for integration into delineate_hydros_and_produce_HAND.py."""
+
+    # TODO make sure to also record the elevation of center of bridge which involves sampling of the DEM and DEM_DIFF.
+
     if not os.path.exists(source_hand_raster):
         print(f"-- no hand grid, {source_hand_raster}")
         return None, None

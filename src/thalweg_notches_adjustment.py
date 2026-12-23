@@ -15,6 +15,15 @@ import numpy as np
 import pandas as pd
 
 
+#################################
+# CRITICAL TODO: July 4, 2026:  In the event of an exception, the log file will not exist
+# and its details as well.
+# This needs a try/except with printing to log and at least a one liner
+# saying including the word "exception or error", which can be picked up automatically
+# by the rollup to fim_process_huc.sh or process_rerun_calibration_huc.sh
+################################
+
+
 # -------------------------------------------------------
 # Reseting stage column in SRCs for fixing thalweg notches
 def reset_stage(srcs_df):
@@ -109,6 +118,24 @@ def extend_src_linear_extrapolation(srcs_df, stages_full):
 # -------------------------------------------------------
 # Correcting thalweg notches in SRC
 def correct_thalweg_notches(huc_dir, huc, stage_interval):
+    """Function for correcting thalweg notches in synthetic rating curves.
+    For GMS branches, it will correct each hydroID SRC in serial based
+    that shows thalweg notches behavior within in-channel stages.
+
+        Parameters
+        ----------
+        huc_dir : str
+            Directory path for huc output.
+        huc : str
+            HUC-8 string.
+        stage_interval : float
+            Stage interval of the SRCs (in meters).
+
+        Returns
+        ----------
+        log_text : str
+
+    """
     log_text = f'Processing thalweg notches in SRCs for HUC {huc}\n'
 
     # Get src_full from each branch
@@ -206,6 +233,16 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
 # --------------------------------------------------------
 # Apply thalweg notches adjustment
 def apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval, log_file_path):
+    """
+    Function for applying thalweg notches adjustment to synthetic rating curves.
+
+    Note: Any failure in here will be logged when it can be but will not abort the Multi-Proc
+
+        Parameters
+        ----------
+        Please refer to correct_thalweg_notches and
+        process_thalweg_notches_adjustment functions parameters.
+    """
     log_text = ""
 
     try:
@@ -219,19 +256,41 @@ def apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval, log_file_path
         log_text += err_msg
         log_text += traceback.format_exc()
 
+        # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
+        # Then it can be scanned in the error system based on solely the "tee" file
         print(err_msg)
         print(traceback.format_exc())
+
+        # re raise ex ?  # TODO: Do we want to stop processing the huc if we get an error here?
+        # If yes, we need to raise ex, make sure to write your log_text if you need to.
+
+        # for now.. lets just print the exception so it can be auto picked up the .sh
+        # chain.
 
     try:
         with open(log_file_path, "a") as log_file:
             log_file.write(log_text + '\n')
     except Exception:
+        # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
+        # Then it can be scanned in the error system based on solely the "tee" file
         print(f"Error trying to write to the log file of {log_file_path}")
         print(traceback.format_exc())
+
+        # ok. maybe not here for a rethrow
 
 
 # -------------------------------------------------------
 def process_thalweg_notches_adjustment(huc_dir):
+    """
+    Function for correcting thalweg notches in synthetic rating curves using Multi-Proc function
+    for each HUC8. For GMS branches, it will correct each hydroID SRC in serial based that
+    has thalweg notches.
+
+        Parameters
+        ----------
+        huc_dir : str
+            Directory path for huc output.
+    """
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     if not os.path.isdir(log_dir):
         os.makedirs(log_dir)
@@ -240,6 +299,8 @@ def process_thalweg_notches_adjustment(huc_dir):
     try:
         print(f'Writing progress to log file here: {log_file_path}')
         begin_time = dt.datetime.now(dt.timezone.utc)
+
+        #  TODO: Fix THIS... it is an open file ~~~~
 
         with open(log_file_path, "w") as log_file:
             log_file.write('START TIME: ' + str(begin_time) + '\n')
@@ -257,8 +318,12 @@ def process_thalweg_notches_adjustment(huc_dir):
         log_text += 'TOTAL RUN TIME: ' + str(tot_run_time).split('.')[0]
 
     except Exception as ex:
+        # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
+        # Then it can be scanned in the error system based on solely the "tee" file
         print(f"An exception occurred while processing thalweg notch adjustments for {huc_dir}.")
         print(f"Details: {traceback.format_exc()}")
+
+        # TODO: catch the details and log as well as print. ??
         raise ex
 
 

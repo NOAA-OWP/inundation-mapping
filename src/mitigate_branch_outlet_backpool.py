@@ -371,6 +371,7 @@ def mitigate_branch_outlet_backpool(
         )
 
         if not dry_run:
+            # Save new catchment reaches TODO: update output path
             for path, arr, ds in [
                 (catchment_reaches_filename, masked_cr, cr_ds),
                 (catchment_pixels_filename, masked_cp, cp_ds),

@@ -15,6 +15,25 @@ from osgeo import gdal
 
 @njit
 def _make_zone_min_dict_numba(elevation_window, zone_window, cost_window, cost_tolerance):
+    """
+    Searches for the zonal minimum elevation in each pixel catchment.
+
+    Parameters
+    ----------
+    elevation_window : numpy.ndarray
+        Flattened DEM.
+    zone_window : numpy.ndarray
+        Flattened allocation raster (the ID of the nearest stream pixel).
+    cost_window : numpy.ndarray
+        Flattened distance to the nearest stream pixel.
+    cost_tolerance : float
+        Maximum distance from the stream pixel to search.
+
+    Returns
+    -------
+    zone_min_dict : numba.typed.Dict
+        Zone IDs (key) and their minimum elevation (value).
+    """
     zone_min_dict = typed.Dict.empty(types.int32, types.float32)
     n = elevation_window.size
 
@@ -36,6 +55,27 @@ def _make_zone_min_dict_numba(elevation_window, zone_window, cost_window, cost_t
 def _minimize_thalweg_elevation_numba(
     dem_array, zone_window, thalweg_window, zone_min_dict, lateral_elevation_threshold
 ):
+    """
+    Lowers the thalweg pixels to the minimum elevation of their zone.
+
+    Parameters
+    ----------
+    dem_array : numpy.ndarray
+        Flattened DEM.
+    zone_window : numpy.ndarray
+        Flattened allocation raster (the ID of the nearest stream pixel).
+    thalweg_window : numpy.ndarray
+        Flattened stream pixels raster (1 for thalweg, 0 for non-thalweg).
+    zone_min_dict : numba.typed.Dict
+        Zone IDs (key) and their minimum elevation (value).
+    lateral_elevation_threshold : float
+        Maximum elevation difference to adjust. Pixels that are higher above the minimum aren't changed.
+
+    Returns
+    -------
+    dem_to_return : numpy.ndarray
+        Flattened DEM with the adjusted thalweg.
+    """
     dem_to_return = np.copy(dem_array)
     n = dem_array.size
 

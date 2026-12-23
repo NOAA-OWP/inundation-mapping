@@ -98,11 +98,11 @@ def process_roads_fimpact_in_memory(
         min_idx = roads_gdf_splitted.groupby(group_cols)["threshold_hand"].idxmin()
         roads_gdf_splitted = roads_gdf_splitted.loc[min_idx]
 
-    # Compute threatened stage (75% threshold)
-    roads_gdf_splitted["threshold_hand_75"] = roads_gdf_splitted["threshold_hand"] * threatened_percent
-
     # Lookup discharges from hydrotable dataframe
     if not hydrotable_df.empty and "HydroID" in roads_gdf_splitted.columns:
+        # Compute threatened stage (75% threshold)
+        roads_gdf_splitted["threshold_hand_75"] = roads_gdf_splitted["threshold_hand"] * threatened_percent
+
         flows = roads_gdf_splitted.apply(
             lambda row: flow_lookup_in_memory(
                 (row["threshold_hand"], row["threshold_hand_75"]), row["HydroID"], hydrotable_df
@@ -145,7 +145,19 @@ def process_roads_fimpact(
     output_gpkg: str = None,
     buffer_m: float = 1.5,
 ):
-    """File I/O wrapper supporting both Parquet and GPKG catchment inputs."""
+    """
+    Processes road impacts within a HUC region using the FIMpact framework and saves the result to a file.
+    File I/O wrapper supporting both Parquet and GPKG catchment inputs.
+
+    Parameters:
+    - rem_raster_path (str): REQUIRED. Path to the source HAND raster file
+    - roads_gpkg (str): REQUIRED. Path to a GeoPackage (GPKG) file containing the road segments.
+    - catchments_gpkg (str): REQUIRED. Path to HAND catchment GeoParquet or GPKG file
+    - hydrotable_csv (str): OPTIONAL. Path to the hydroTable, to look up the threshold discharges.
+    - output_gpkg (str): REQUIRED. Path where the output file will be saved (GPKG or CSV).
+    - buffer_m (float): OPTIONAL. Not used at the moment.
+
+    """
     roads_gdf = gpd.read_file(roads_gpkg) if Path(roads_gpkg).is_file() else gpd.GeoDataFrame()
 
     if Path(catchments_gpkg).is_file():

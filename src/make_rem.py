@@ -100,7 +100,20 @@ def create_rem_in_memory(dem_ds, pixel_watersheds_ds, thalweg_ds, nodata_val=-99
 # FILE-BASED REM ENGINE
 # ------------------------------------------------------------------------------------------------------ #
 def rel_dem(dem_fileName, pixel_watersheds_fileName, rem_fileName, thalweg_raster):
-    """Calculates REM and writes output GeoTIFF to disk."""
+    """
+    Calculates REM/HAND/Detrended DEM and writes output GeoTIFF to disk.
+
+    Parameters
+    ----------
+    dem_fileName : str
+        File name of pit filled DEM raster.
+    pixel_watersheds_fileName : str
+        File name of stream pixel watersheds raster.
+    rem_fileName : str
+        File name of output relative elevation raster.
+    thalweg_raster : str
+        File name of binary thalweg raster. 1 for thalweg, 0 for non-thalweg.
+    """
     ds_dem = gdal.Open(dem_fileName)
     ds_shed = gdal.Open(pixel_watersheds_fileName)
     ds_thal = gdal.Open(thalweg_raster)

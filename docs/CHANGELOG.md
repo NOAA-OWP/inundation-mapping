@@ -1,6 +1,39 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.x.x - 2026-12-23 - [PR#xxxx](https://github.com/NOAA-OWP/inundation-mapping/pull/xxxx)
+
+Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. All of the steps for a branch now run in one process and pass data in memory where possible instead of writing and reading files between steps. The outputs match `dev`, and `fim_pipeline.sh` ran 7 to 19% faster on the three HUCs that were timed. TauDEM and WhiteboxTools still run as separate programs.
+
+### Additions
+- `src/`
+    - `delineate_hydros_and_produce_HAND.py`: Replaces `delineate_hydros_and_produce_HAND.sh`. Runs the same steps, but in one Python process.
+    - `utils/`
+        - `rasterize_vector.py`: Converts from vector to raster to match a template raster, from a file or a GeoDataFrame.
+        - `spatial.py`: Adds `sjoin()` and `clip()`, which make sure that both inputs use the same CRS before calling the GeoPandas functions.
+
+### Changes
+- `config/`
+    - `deny_branch_zero.lst` and `deny_branches.lst`: Added the new intermediate `.gpkg` files.
+- `src/`
+    - `run_huc.sh` and `run_by_branch.sh`: Call `delineate_hydros_and_produce_HAND.py`.
+    - `accumulate_headwaters.py`: Runs in memory. Removed the command-line option because only `delineate_hydros_and_produce_HAND.sh` used it.
+    - `add_crosswalk.py`, `adjust_thalweg_lateral.py`, `filter_catchments_and_add_attributes.py`, `heal_bridges_osm.py`, `make_rem.py`, `make_stages_and_catchlist.py`, `mask_dem.py`, `mitigate_branch_outlet_backpool.py`, `process_buildings_fimpact.py`, `process_roads_fimpact.py`, `reachID_grid_to_vector_points.py`, `split_flows.py`, `unique_pixel_and_allocation.py`, and `utils/polygonize_raster.py`: Added functions that run in memory. These files can still be run from the command line.
+    - `adjust_floodplains.py`, `associate_levelpaths_with_levees.py`, `bathymetric_adjustment.py`, `buffer_stream_branches.py`, `build_stream_traversal.py`, `stream_branches.py`, and `usgs_gage_crosswalk.py`: Use `sjoin()` and `clip()` from `utils/spatial.py`.
+    - `bathymetric_adjustment.py`: Only reads the columns it needs from the AI-based bathymetry data to use less memory.
+    - `src_adjust_usgs_rating_trace.py`: Reads the USGS rating curves in chunks and only keeps the gages in the HUC to use less memory.
+    - `longitudinal_flow_adjustment.py`: Only sets `Longitudinal_adjustment_applied` to `True` if the discharge changes by more than 0.0001 m3/s.
+    - `thalweg_notches_adjustment.py`: Makes sure that the `HydroID` column is available when grouping by `HydroID`. Removed commented-out code.
+- `tools/`
+    - `analyze_flood_impact.py`: Uses `sjoin()` from `src/utils/spatial.py`.
+    - `convert_to_int16.py`: Runs in memory. Removed the command-line option because only `delineate_hydros_and_produce_HAND.sh` used it.
+    - `evaluate_crosswalk.py`: Added a function that runs in memory.
+
+### Removals
+- `src/delineate_hydros_and_produce_HAND.sh`: Replaced by `src/delineate_hydros_and_produce_HAND.py`.
+
+<br/>
+
 ## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
 
 This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 

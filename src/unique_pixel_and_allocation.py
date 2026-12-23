@@ -25,9 +25,24 @@ wbt.set_verbose_mode(False)
 
 
 def unique_pixel_allocation_in_memory(
-    stream_pixels_ds: gdal.Dataset,
+    stream_pixels_ds: gdal.Dataset, temp_dir: str = None
 ) -> tuple[gdal.Dataset, gdal.Dataset, gdal.Dataset]:
-    """Runs WhiteboxTools directly to produce 100% dev-identical IDs, Allocation, and Distance rasters."""
+    """
+    Runs WhiteboxTools directly to produce 100% dev-identical IDs, Allocation, and Distance rasters.
+
+    Parameters
+    ----------
+    stream_pixels_ds : gdal.Dataset
+        Stream raster with value of 1. For example, demDerived_streamPixels.tif.
+    temp_dir : str
+        Folder for the temporary rasters that WhiteboxTools reads and writes. They are deleted afterwards.
+        Defaults to the system's temp folder.
+
+    Returns
+    -------
+    ids_ds, allo_ds, dist_ds : gdal.Dataset
+        Unique ID of each stream pixel, ID of the nearest stream pixel, and distance to it (in meters).
+    """
     band = stream_pixels_ds.GetRasterBand(1)
     streams = band.ReadAsArray()
     gt = stream_pixels_ds.GetGeoTransform()
@@ -40,7 +55,7 @@ def unique_pixel_allocation_in_memory(
     del unique_vals
 
     # Use temporary file paths for Whitebox processing
-    with tempfile.TemporaryDirectory() as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="whitebox_", dir=temp_dir) as tmpdir:
         stream_pixels_path = os.path.join(tmpdir, "stream_pixels.tif")
         unique_ids_path = os.path.join(tmpdir, "unique_ids.tif")
         distance_grid = os.path.join(tmpdir, "dist.tif")
@@ -108,6 +123,7 @@ def unique_pixel_allocation_in_memory(
 
 
 def main():
+    """Command line version. Writes the allocation and distance rasters next to the --out raster."""
     parser = argparse.ArgumentParser(
         description="Produce unique stream pixel values and allocation/proximity grids matching dev."
     )
@@ -117,7 +133,9 @@ def main():
     args = parser.parse_args()
 
     s_ds = gdal.Open(args.stream)
-    ids_ds, allo_ds, dist_ds = unique_pixel_allocation_in_memory(s_ds)
+    ids_ds, allo_ds, dist_ds = unique_pixel_allocation_in_memory(
+        s_ds, temp_dir=os.path.dirname(os.path.abspath(args.out))
+    )
 
     driver = gdal.GetDriverByName("GTiff")
     driver.CreateCopy(args.out, ids_ds, options=["COMPRESS=LZW", "TILED=YES"])

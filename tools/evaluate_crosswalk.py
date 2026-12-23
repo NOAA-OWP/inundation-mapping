@@ -13,7 +13,20 @@ import pandas as pd
 def _evaluate_crosswalk_intersections(
     flows_gdf: gpd.GeoDataFrame, nwm_streams_gdf: gpd.GeoDataFrame
 ) -> pd.DataFrame:
-    """Computes the number of intersections between NWM and DEM-derived flowlines."""
+    """
+    Computes the number of intersections between the NWM and DEM-derived flowlines
+
+    Parameters
+    ----------
+    flows_gdf : geopandas.GeoDataFrame
+        DEM derived streams
+    nwm_streams_gdf : geopandas.GeoDataFrame
+        Subset NWM burnlines
+
+    Returns
+    -------
+    pandas.DataFrame
+    """
     flows = flows_gdf.copy()
     nwm_streams = nwm_streams_gdf.copy()
 
@@ -64,7 +77,25 @@ def _evaluate_crosswalk_intersections(
 def _evaluate_crosswalk_network(
     flows_gdf: gpd.GeoDataFrame, nwm_streams_gdf: gpd.GeoDataFrame, headwaters_gdf: gpd.GeoDataFrame
 ) -> pd.DataFrame:
-    """Compares upstream and downstream network connectivity of stream segments."""
+    """
+    Compares the upstream and downstream connectivity of each stream segment
+
+    Parameters
+    ----------
+    flows_gdf : geopandas.GeoDataFrame
+        DEM derived streams
+    nwm_streams_gdf : geopandas.GeoDataFrame
+        Subset NWM burnlines
+    headwaters_gdf : geopandas.GeoDataFrame
+        Subset NWM headwaters
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row for each stream segment. The status column is -1 for a duplicate feature_id,
+        0 for a correct crosswalk, 1 for an incorrect crosswalk, 2 for an empty crosswalk, and
+        3 if upstream is a headwater point.
+    """
     flows = flows_gdf.copy()
     flows["HydroID"] = flows["HydroID"].astype(int)
 
@@ -169,6 +200,7 @@ def evaluate_crosswalk_in_memory(
 
     if headwaters_gdf is not None and not headwaters_gdf.empty:
         network = _evaluate_crosswalk_network(dem_reaches_gdf, nwm_streams_gdf, headwaters_gdf)
+        network = network[network["status"] >= 0]  # leave out duplicate feature_ids
         network_total = len(network)
         network_correct = len(network[network["status"] == 0]) if not network.empty else 0
         network_summary = (network_correct / network_total) if network_total > 0 else 0.0
@@ -202,7 +234,29 @@ def evaluate_crosswalk(
     huc_unit: str = None,
     branch_id: str = None,
 ) -> None:
-    """File I/O CLI wrapper supporting Parquet and GPKG stream inputs."""
+    """
+    Tool to check the accuracy of crosswalked attributes using two methods: counting the number of intersections between two stream representations and network, which checks the upstream and downstream connectivity of each stream segment.
+    File I/O CLI wrapper supporting Parquet and GPKG stream inputs.
+
+    Parameters
+    ----------
+    dem_reaches_path : str
+        Path to DEM derived streams
+    nwm_streams_path : str
+        Path to subset NWM burnlines
+    output_csv : str
+        Path to output table filename
+    headwaters_path : str
+        Path to subset NWM headwaters
+    huc_unit : str
+        HUC ID
+    branch_id : str
+        Branch ID
+
+    Usage
+    -----
+    python evaluate_crosswalk.py -a <dem_reaches_path> -b <nwm_streams_path> -d <headwaters_path> -c <output_csv> -u <huc_unit> -z <branch_id>
+    """
     if str(dem_reaches_path).endswith(".parquet"):
         reaches_gdf = gpd.read_parquet(dem_reaches_path)
     else:

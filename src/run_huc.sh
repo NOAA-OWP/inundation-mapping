@@ -319,8 +319,6 @@ cp "${tempHucDataDir}/bridge_elev_diff_meters.tif" "${tempCurrentBranchDataDir}/
 export hucNumber current_branch_id tempCurrentBranchDataDir tempHucDataDir ndv xmin ymin xmax ymax ncols nrows
 
 ## PRODUCE BRANCH ZERO HAND
-# ... Branch Zero HAND Production ...
-
 echo "--> Executing delineate_hydros_and_produce_HAND.py for Branch ${branch_zero_id} ($hucNumber)"
 python3 ${srcDir}/delineate_hydros_and_produce_HAND.py \
     -l "unit" \

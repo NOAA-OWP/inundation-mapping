@@ -65,7 +65,13 @@ def rasterize_vector(
     if isinstance(vector_path_or_gdf, (str, Path)):
         if not Path(vector_path_or_gdf).is_file():
             raise FileNotFoundError(f"Vector file not found: {vector_path_or_gdf}")
-        gdf = gpd.read_file(vector_path_or_gdf)
+        if str(vector_path_or_gdf).lower().endswith(".parquet"):
+            gdf = gpd.read_parquet(vector_path_or_gdf)
+        else:
+            # Read using the fiona engine because the pyogrio + arrow engine was giving random
+            # segmentation faults that we think may be due to many branches trying to read the
+            # same GPKG. See issue #1376 for details.
+            gdf = gpd.read_file(vector_path_or_gdf, engine="fiona")
     elif isinstance(vector_path_or_gdf, gpd.GeoDataFrame):
         gdf = vector_path_or_gdf
     else:

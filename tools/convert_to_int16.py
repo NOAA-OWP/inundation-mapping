@@ -94,9 +94,3 @@ def convert_raster_file_to_int16_in_memory(
     # 3. Overwrite primary file with Int16 raster
     with rio.open(raster_path, "w", **profile) as dst:
         dst.write(out_arr, 1)
-
-
-if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        for file_path in sys.argv[1:]:
-            convert_raster_file_to_int16_in_memory(file_path)

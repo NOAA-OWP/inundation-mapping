@@ -274,6 +274,23 @@ def run_python_script(script_path: Path, args: list):
 
 
 def gdal_multiply_in_memory(ds_a: gdal.Dataset, ds_b: gdal.Dataset, nodata_val: float = 0) -> gdal.Dataset:
+    """
+    Multiplies two rasters cell by cell. Replaces gdal_calc.py --calc="A*B".
+
+    Parameters
+    ----------
+    ds_a : gdal.Dataset
+        First raster. The output uses its size, geotransform, and projection.
+    ds_b : gdal.Dataset
+        Second raster, on the same grid.
+    nodata_val : float
+        NoData value to set on the output.
+
+    Returns
+    -------
+    gdal.Dataset
+        In-memory Int32 raster.
+    """
     arr_a = ds_a.GetRasterBand(1).ReadAsArray().astype(np.int32, copy=False)
     arr_b = ds_b.GetRasterBand(1).ReadAsArray().astype(np.int32, copy=False)
 
@@ -379,6 +396,27 @@ def delineate_and_produce_hand(
     branch_zero_id: str,
     ndv: float,
 ):
+    """
+    Delineates the streams and catchments of one branch and produces its HAND, rating curves, hydroTable,
+    and bridge, road, and building impacts. Replaces delineate_hydros_and_produce_HAND.sh.
+
+    Parameters
+    ----------
+    level : str
+        Processing level: "unit" for branch zero or "branch" for a level path branch.
+    huc_number : str
+        HUC8 number.
+    temp_huc_dir : str
+        Path to the HUC's temp directory, with the HUC-level inputs.
+    temp_branch_dir : str
+        Path to the branch's temp directory, with the branch-level inputs. All outputs are written here.
+    current_branch_id : str
+        Branch ID.
+    branch_zero_id : str
+        Branch zero ID.
+    ndv : float
+        NoData value of the DEM.
+    """
 
     cfg = load_config_from_env_files()
 
@@ -442,12 +480,16 @@ def delineate_and_produce_hand(
     wbd8_clp_file = tempHucDataDir / "wbd8_clp.gpkg"
 
     # Load vector datasets
-    wbd8_gdf = gpd.read_file(wbd8_clp_file, engine="pyogrio")
+    # These HUC-level geopackages are being read using the fiona engine because
+    # the pyogrio + arrow engine was giving random segmentation faults that
+    # we think may be due to many branches trying to read the same GPKG.
+    # See issue #1376 for details.
+    wbd8_gdf = gpd.read_file(wbd8_clp_file, engine="fiona")
 
     if os.path.splitext(b_arg)[-1].lower() == '.parquet':
         nwm_streams_gdf = gpd.read_parquet(b_arg)
     else:
-        nwm_streams_gdf = gpd.read_file(b_arg, engine="pyogrio")
+        nwm_streams_gdf = gpd.read_file(b_arg, engine="fiona")
 
     osm_bridges_path = tempHucDataDir / "osm_bridges_subset.gpkg"
 
@@ -520,7 +562,9 @@ def delineate_and_produce_hand(
     log_step(
         f"--> [Step 3] Preprocessing for lateral thalweg adjustment (In-Memory) {huc_number} {current_branch_id}"
     )
-    ds_stream_ids, ds_allo, ds_dist = unique_pixel_allocation_in_memory(stream_pixels_ds=ds_streams)
+    ds_stream_ids, ds_allo, ds_dist = unique_pixel_allocation_in_memory(
+        stream_pixels_ds=ds_streams, temp_dir=str(tempCurrentBranchDataDir)
+    )
 
     # Stream Pixel IDs & Allocation: NoData = -32768.0, Float64 (Matches Base)
     persist_dataset(
@@ -685,7 +729,8 @@ def delineate_and_produce_hand(
     lakes_file = tempHucDataDir / "nwm_lakes_proj_subset.gpkg"
 
     flows_gdf = gpd.read_file(flows_path, engine="pyogrio")
-    lakes_gdf = gpd.read_file(lakes_file, engine="pyogrio") if lakes_file.is_file() else None
+    # HUC-level geopackage, so it is read using the fiona engine (see issue #1376)
+    lakes_gdf = gpd.read_file(lakes_file, engine="fiona") if lakes_file.is_file() else None
 
     with rio.open(dem_path) as dem_dataset:
         split_flows_gdf, split_points_gdf = split_flows_in_memory(
@@ -925,11 +970,13 @@ def delineate_and_produce_hand(
     ds_slopes = gdal.Open(str(slopes_path))
     ds_catch_filt = gdal.Open(str(catch_path))
 
+    slp_ndv = ds_slopes.GetRasterBand(1).GetNoDataValue()
     slp_arr = ds_slopes.GetRasterBand(1).ReadAsArray().astype(np.float32)
     cat_arr = ds_catch_filt.GetRasterBand(1).ReadAsArray().astype(np.int32)
 
-    # Preserve physical slope where catchment ID > 0, set outside to NoData
-    masked_slopes = np.where(cat_arr > 0, slp_arr, ndv).astype(np.float32)
+    # Preserve physical slope where catchment ID > 0, set outside to NoData. Cells where TauDEM has no
+    # slope (e.g., next to a masked levee-protected area) also stay NoData, so step 24 skips them.
+    masked_slopes = np.where((cat_arr > 0) & (slp_arr != slp_ndv), slp_arr, ndv).astype(np.float32)
 
     driver = gdal.GetDriverByName("MEM")
     ds_slopes_masked = driver.Create("", ds_slopes.RasterXSize, ds_slopes.RasterYSize, 1, gdal.GDT_Float32)

@@ -88,6 +88,7 @@ def split_flows_in_memory(
 
     if "levpa_id" in nwm_streams.columns:
         if len(nwm_streams) > 1:
+            # Dissolve the linestring TODO: How much faith should I hold that these are digitized with flow? (JC)
             linestring_geo = ops.linemerge(nwm_streams.dissolve(by="levpa_id").iloc[0]["geometry"])
         else:
             linestring_geo = nwm_streams.iloc[0]["geometry"]
@@ -217,6 +218,8 @@ def split_flows_in_memory(
     else:
         split_flows_gdf["LakeID"] = -999
 
+    # Drop duplicate stream segments
+    # TODO: Need to figure out why so many duplicate stream segments for 04010101 FR (JC)
     split_flows_gdf = split_flows_gdf.drop_duplicates()
 
     # 5. Build Traversal Network Attributes
@@ -267,7 +270,40 @@ def split_flows(
     slope_min,
     lakes_buffer_input,
 ):
-    """File I/O wrapper calling the in-memory splitting engine with support for Parquet/Fiona inputs."""
+    """
+    Description
+        File I/O wrapper calling the in-memory splitting engine with support for Parquet/Fiona inputs.
+
+        ARGUMENTS
+            flows_filename:
+                Filename of existing DEM-derived reaches input file. i.e. <current_branch_folder>/demDerived_reaches_<current_branch_id>.shp
+            dem_filename:
+                Filename of existing DEM input file. i.e. <current_branch_folder>/dem_thalwegCond_<current_branch_id>.tif
+            split_flows_filename:
+                Save location for output flowlines. i.e. <current_branch_folder>/demDerived_reaches_split_<current_branch_id>.gpkg
+            split_points_filename:
+                Save location for output flowpoints. i.e. <current_branch_folder>/demDerived_reaches_split_points_<current_branch_id>.gpkg
+            wbd8_clp_filename:
+                Filename of existing HUC8 geometry file. i.e. <HUC_data_folder>/wbd8_clp.gpkg
+            lakes_filename:
+                Filename of existing Lakes geometry file. i.e. <HUC_data_folder>/nwm_lakes_proj_subset.gpkg
+            nwm_streams_filename:
+                Filename of existing NWM streams input layer.
+            max_length:
+                Maximum acceptable length of stream segments (in meters).
+            slope_min:
+                Channel slope minimum value.
+            lakes_buffer_input:
+                Buffer size to use with lakes (in meters).
+
+        PROCESSING STEPS
+
+            1) Split stream segments based on lake boundaries and input threshold distance
+            2) Calculate channel slope, manning's n, and LengthKm for each segment
+            3) Create unique ids using HUC8 boundaries (and unique FIM_ID column)
+            4) Create network traversal attribute columns (To_Node, From_Node, NextDownID)
+            5) Create points layer with segment verticies encoded with HydroID's (used for catchment delineation in next step)
+    """
     print("Loading data into RAM...")
     flows_gdf = gpd.read_file(flows_filename, engine="fiona")
     wbd8_gdf = gpd.read_file(wbd8_clp_filename, engine="fiona")

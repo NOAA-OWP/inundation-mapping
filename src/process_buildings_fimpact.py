@@ -109,7 +109,17 @@ def process_buildings_fimpact_in_memory(
 def process_buildings_fimpact(
     hand_grid_raster: str, buildings_polygons: str, catchments_path: str, output_path: str
 ) -> None:
-    """CLI / File-based wrapper supporting Parquet and GPKG catchment inputs."""
+    """
+    Processes Buildings impacts within a HUC region using the FIMpact framework and saves the result to a csv file.
+    CLI / File-based wrapper supporting Parquet and GPKG catchment inputs.
+
+    Parameters:
+    - hand_grid_raster (str): REQUIRED. Path to the source HAND raster file
+    - buildings_polygons (str): REQUIRED. Path to a GeoParquet or GPKG file containing the buildings polygons.
+    - catchments_path (str): REQUIRED. Path to HAND catchment GeoParquet or GPKG file
+    - output_path (str): REQUIRED. Path where the output CSV file will be saved.
+
+    """
     if os.path.exists(buildings_polygons):
         if str(buildings_polygons).endswith(".parquet"):
             buildings_gdf = gpd.read_parquet(buildings_polygons)
