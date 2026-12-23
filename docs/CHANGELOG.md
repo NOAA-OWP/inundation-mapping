@@ -59,7 +59,8 @@ So `run_with_mp` (our shared parallel-processing helper) now supports an optiona
 - `config/params_template.env` — added a `process_roads_fimpact` toggle (default `"True"`), mirroring the existing `process_buildings_fimpact` toggle. 
 - `data/roads/pull_osm_roads.py` -> `data/roads/legacy/pull_osm_roads.py` — deprecated, hard-stops on run with a redirect message.
 - `data/bridges/pull_osm_bridges.py` -> `data/bridges/legacy/pull_osm_bridges.py` — deprecated, hard-stops on run with a redirect message.
-- `src/utils/shared_functions.py` — added an optional `max_tasks_per_child` parameter to `run_with_mp` (see above); dropped the now-unused `'roads'` key from `get_huc_vars()`.
+- `src/utils/shared_functions.py` — added an optional `max_tasks_per_child` parameter to `run_with_mp` (see above), which also sets up the log file handlers again in each worker so worker log messages are not lost; dropped the now-unused `'roads'` key from `get_huc_vars()`.
+- `config/hv_deploy_params.env` — `HV_HAND_LOAD_PATTERN_4`, `_6` and `_8` now match `.parquet` instead of `.gpkg`, so a HydroVIS deploy picks up the bridge centroid, roads subset and crosswalked catchment files.
 - `data/wbd/clip_vectors_to_wbd.py` — adjusted to read the new GeoParquet format for bridge and roads; roads now transferred from the per-HUC directory (`osm_roads_per_huc_dir`) instead of clipped from a regional file.
 - `data/wbd/generate_pre_clip_fim_huc8.py` — adjusted for new format of roads data
 - `src/delineate_hydros_and_produce_HAND.sh` — adjusted to read the new GeoParquet format for bridge and roads

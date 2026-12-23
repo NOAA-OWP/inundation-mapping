@@ -487,9 +487,17 @@ def run_with_mp(
         #    leaks.  If you do this, close your container to release the memory leaks and restart a new container.
 
         results = {}
-        with ProcessPoolExecutor(
-            max_workers=max_workers, max_tasks_per_child=max_tasks_per_child
-        ) as executor:
+        pool_kwargs = {"max_workers": max_workers}
+        if max_tasks_per_child is not None:
+            # max_tasks_per_child makes Python start workers with 'spawn', not 'fork', so the
+            # workers start without the log file handlers. Set them up again in each worker.
+            log_file_path = file_logger.handlers[-1].baseFilename  # the main .log handler is added last
+            pool_kwargs.update(
+                max_tasks_per_child=max_tasks_per_child,
+                initializer=setup_mp_file_logger,
+                initargs=(log_file_path, file_logger.name),
+            )
+        with ProcessPoolExecutor(**pool_kwargs) as executor:
 
             future_to_id = {}
             # up to this point, the code is run immediately--submision is done right away. Now we wait for each job to be completed and be processed as below
