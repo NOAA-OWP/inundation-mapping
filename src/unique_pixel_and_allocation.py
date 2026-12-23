@@ -37,6 +37,7 @@ def unique_pixel_allocation_in_memory(
     # 1. Dev ID scheme: unique 1D flattened index as float64 array
     unique_vals = np.arange(streams.size, dtype=np.float64).reshape((rows, cols))
     stream_pixel_values = np.where(streams == 1, unique_vals, 0.0)
+    del unique_vals
 
     # Use temporary file paths for Whitebox processing
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -55,6 +56,7 @@ def unique_pixel_allocation_in_memory(
         ds_sp.GetRasterBand(1).WriteArray((streams == 1).astype(np.uint8))
         ds_sp.FlushCache()
         ds_sp = None
+        del streams
 
         # Write unique_ids.tif (Float64 matching dev)
         ds_uid = driver.Create(unique_ids_path, cols, rows, 1, gdal.GDT_Float64)
@@ -63,6 +65,7 @@ def unique_pixel_allocation_in_memory(
         ds_uid.GetRasterBand(1).WriteArray(stream_pixel_values)
         ds_uid.FlushCache()
         ds_uid = None
+        del stream_pixel_values  # read back below, so it isn't in memory while Whitebox runs
 
         # 2. Execute exact WhiteboxTools functions from dev
         wbt.euclidean_distance(stream_pixels_path, distance_grid)
@@ -72,6 +75,9 @@ def unique_pixel_allocation_in_memory(
         # dev line: allocation = np.where(allocation > 0, allocation, stream_pixel_values)
         with rasterio.open(allocation_grid) as allo_src:
             allocation = allo_src.read(1)
+
+        with rasterio.open(unique_ids_path) as ids_src:
+            stream_pixel_values = ids_src.read(1)
 
         allocation = np.where(allocation > 0, allocation, stream_pixel_values)
 
@@ -85,11 +91,13 @@ def unique_pixel_allocation_in_memory(
     ids_ds.SetGeoTransform(gt)
     ids_ds.SetProjection(proj)
     ids_ds.GetRasterBand(1).WriteArray(stream_pixel_values)
+    del stream_pixel_values
 
     allo_ds = mem_driver.Create("", cols, rows, 1, gdal.GDT_Float64)
     allo_ds.SetGeoTransform(gt)
     allo_ds.SetProjection(proj)
     allo_ds.GetRasterBand(1).WriteArray(allocation)
+    del allocation
 
     dist_ds = mem_driver.Create("", cols, rows, 1, gdal.GDT_Float32)
     dist_ds.SetGeoTransform(gt)

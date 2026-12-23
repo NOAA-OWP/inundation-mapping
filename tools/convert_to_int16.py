@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import gc
 import os
 import sys
 
@@ -48,6 +49,10 @@ def convert_raster_file_to_int16_in_memory(
     catchment.rio.write_crs(crs, inplace=True)
 
     catchment.rio.to_raster(catchment_path, dtype=np.int16, compress="LZW", tiled=True)
+
+    # Free the catchments before loading the REM (rioxarray objects are only released by gc.collect)
+    del catchment
+    gc.collect()
 
     hydroid_prefix_path = os.path.join(branch_dir, 'hydroid_prefix.txt')
     if not os.path.exists(hydroid_prefix_path):

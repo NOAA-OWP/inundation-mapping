@@ -64,13 +64,15 @@ def adjust_thalweg_lateral_in_memory(
     elev_threshold: float = 2.0,
 ) -> gdal.Dataset:
     """In-memory thalweg lateral minimum adjustment matching dev logic."""
+    # Read the float64 allocation first, while no other arrays are in memory
+    allo_arr = allocation_ds.GetRasterBand(1).ReadAsArray().astype(np.int32).ravel()
+    stream_arr = stream_pixels_ds.GetRasterBand(1).ReadAsArray().astype(np.int32).ravel()
+
     dem_band = dem_ds.GetRasterBand(1)
-    dem_arr = dem_band.ReadAsArray().astype(np.float32).ravel()
+    dem_arr = dem_band.ReadAsArray().astype(np.float32, copy=False).ravel()
     dem_nodata = dem_band.GetNoDataValue()
 
-    stream_arr = stream_pixels_ds.GetRasterBand(1).ReadAsArray().astype(np.int32).ravel()
-    allo_arr = allocation_ds.GetRasterBand(1).ReadAsArray().astype(np.int32).ravel()
-    dist_arr = distance_ds.GetRasterBand(1).ReadAsArray().astype(np.float32).ravel()
+    dist_arr = distance_ds.GetRasterBand(1).ReadAsArray().astype(np.float32, copy=False).ravel()
 
     # 1. Build zone minimum dictionary (matching dev)
     zone_min_dict = _make_zone_min_dict_numba(
@@ -79,6 +81,7 @@ def adjust_thalweg_lateral_in_memory(
         cost_window=dist_arr,
         cost_tolerance=int(distance_threshold),
     )
+    del dist_arr
 
     # 2. Minimize elevations ONLY on thalweg pixels (matching dev)
     adjusted_dem_flat = _minimize_thalweg_elevation_numba(
@@ -88,6 +91,7 @@ def adjust_thalweg_lateral_in_memory(
         zone_min_dict=zone_min_dict,
         lateral_elevation_threshold=float(elev_threshold),
     )
+    del dem_arr, stream_arr, allo_arr
 
     adjusted_dem_2d = adjusted_dem_flat.reshape((dem_ds.RasterYSize, dem_ds.RasterXSize))
 

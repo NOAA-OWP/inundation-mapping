@@ -60,9 +60,14 @@ def create_usgs_rating_database(
     print('Reading USGS rating curve from csv...')
     log_text = 'Processing database for USGS flow/WSE at NWM flow recur intervals...\n'
     col_usgs = ["location_id", "flow", "stage", "elevation_navd88"]
-    usgs_rc_df = pd.read_csv(
-        usgs_rc_filepath, dtype={'location_id': object}, usecols=col_usgs
-    )  # , nrows=30000)
+    # The file covers the whole country, so read it in pieces and only keep this HUC's gages
+    huc_location_ids = usgs_elev_df['location_id'].dropna().unique()
+    with pd.read_csv(
+        usgs_rc_filepath, dtype={'location_id': object}, usecols=col_usgs, chunksize=1_000_000
+    ) as chunks:
+        usgs_rc_df = pd.concat(
+            [chunk[chunk['location_id'].isin(huc_location_ids)] for chunk in chunks], ignore_index=True
+        )
     print('Duration (read usgs_rc_csv): {}'.format(dt.datetime.now() - start_time))
 
     # Read in and filter acceptable sites file
@@ -89,6 +94,8 @@ def create_usgs_rating_database(
     cross_df = cross_df.rename(
         columns={'dem_adj_elevation': 'hand_datum', 'HydroID': 'hydroid', 'HUC8': 'huc'}
     )
+
+    cross_df['hydroid'] = cross_df['hydroid'].astype(float)  # keeps the output format the same as before
 
     # filter null location_id rows from cross_df
     # (removes ahps lide entries that aren't associated with USGS gage)

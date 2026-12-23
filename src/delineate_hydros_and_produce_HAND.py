@@ -8,6 +8,7 @@ are aggressively deleted with `del` and `gc.collect()`.
 """
 
 import argparse
+import ctypes
 import gc
 import json
 import os
@@ -70,6 +71,17 @@ if hasattr(shapely, "geos_version"):
     print(f"--> GEOS C-library active: {shapely.geos_version_string}")
 
 gdal.UseExceptions()
+
+
+# --- OPTIMIZATION: Give Freed Memory Back ---
+# The GDAL Docker image loads the tcmalloc memory allocator, which by default holds on to freed
+# memory. This script runs for a long time, so tell tcmalloc to hand it back right away.
+try:
+    ctypes.CDLL(None).MallocExtension_SetNumericProperty(
+        b"tcmalloc.aggressive_memory_decommit", ctypes.c_size_t(1)
+    )
+except AttributeError:
+    pass  # not running with tcmalloc
 
 
 # --- OPTIMIZATION: Global GDAL Threading & RAM Caching ---
@@ -472,6 +484,7 @@ def delineate_and_produce_hand(
         dem_profile.update(BIGTIFF="YES", compress="LZW", tiled=True)
         with rio.open(dem_meters_tif, "w", **dem_profile) as dst:
             dst.write(masked_dem_array, 1)
+        del masked_dem_array
 
         # Re-open modified dataset for downstream GDAL operations
         ds_dem = None
@@ -492,11 +505,32 @@ def delineate_and_produce_hand(
     if ds_headwaters:
         ds_headwaters = None
 
+    # Only TauDEM needs flow accumulation, so write it now and free the memory
+    # Flow Accumulation: NoData = -32768.0, Int32 (Matches Base)
+    persist_dataset(
+        ds_flowaccum,
+        tempCurrentBranchDataDir / f"flowaccum_d8_burned_filled_{current_branch_id}.tif",
+        srs_wkt,
+        nodata_val=-32768.0,
+        dtype=gdal.GDT_Int32,
+    )
+    ds_flowaccum = None
+
     # --- 3. PREPROCESSING FOR LATERAL THALWEG (In-Memory Python) ---
     log_step(
         f"--> [Step 3] Preprocessing for lateral thalweg adjustment (In-Memory) {huc_number} {current_branch_id}"
     )
     ds_stream_ids, ds_allo, ds_dist = unique_pixel_allocation_in_memory(stream_pixels_ds=ds_streams)
+
+    # Stream Pixel IDs & Allocation: NoData = -32768.0, Float64 (Matches Base)
+    persist_dataset(
+        ds_stream_ids,
+        tempCurrentBranchDataDir / f"demDerived_streamPixels_ids_{current_branch_id}.tif",
+        srs_wkt,
+        nodata_val=-32768.0,
+        dtype=gdal.GDT_Float64,
+    )
+    ds_stream_ids = None
 
     # --- 4. ADJUST THALWEG LATERAL MINIMUM (In-Memory Python) ---
     log_step(
@@ -510,6 +544,25 @@ def delineate_and_produce_hand(
         distance_threshold=50.0,
         elev_threshold=float(thalweg_lateral_elev_threshold),
     )
+
+    # Allocation and distance aren't used after this step, so write them now and free the memory
+    persist_dataset(
+        ds_allo,
+        tempCurrentBranchDataDir / f"demDerived_streamPixels_ids_{current_branch_id}_allo.tif",
+        srs_wkt,
+        nodata_val=-32768.0,
+        dtype=gdal.GDT_Float64,
+    )
+    persist_dataset(
+        ds_dist,
+        tempCurrentBranchDataDir / f"demDerived_streamPixels_ids_{current_branch_id}_dist.tif",
+        srs_wkt,
+        nodata_val=-32768.0,
+        dtype=gdal.GDT_Float32,
+    )
+    ds_allo = None
+    ds_dist = None
+    gc.collect()
 
     # --- 5. MASK BURNED DEM FOR STREAMS ONLY (In-Memory GDAL) ---
     log_step(f"--> [Step 5] Mask Burned DEM for Thalweg Only (In-Memory) {huc_number} {current_branch_id}")
@@ -547,47 +600,12 @@ def delineate_and_produce_hand(
         dtype=gdal.GDT_Int32,
     )
 
-    # Stream Pixel IDs & Allocation: NoData = -32768.0, Float64 (Matches Base)
-    persist_dataset(
-        ds_stream_ids,
-        tempCurrentBranchDataDir / f"demDerived_streamPixels_ids_{current_branch_id}.tif",
-        srs_wkt,
-        nodata_val=-32768.0,
-        dtype=gdal.GDT_Float64,
-    )
-    persist_dataset(
-        ds_allo,
-        tempCurrentBranchDataDir / f"demDerived_streamPixels_ids_{current_branch_id}_allo.tif",
-        srs_wkt,
-        nodata_val=-32768.0,
-        dtype=gdal.GDT_Float64,
-    )
-    persist_dataset(
-        ds_dist,
-        tempCurrentBranchDataDir / f"demDerived_streamPixels_ids_{current_branch_id}_dist.tif",
-        srs_wkt,
-        nodata_val=-32768.0,
-        dtype=gdal.GDT_Float32,
-    )
-
-    # Flow Accumulation: NoData = -32768.0, Int32 (Matches Base)
-    persist_dataset(
-        ds_flowaccum,
-        tempCurrentBranchDataDir / f"flowaccum_d8_burned_filled_{current_branch_id}.tif",
-        srs_wkt,
-        nodata_val=-32768.0,
-        dtype=gdal.GDT_Int32,
-    )
-
     # FREE STEP 1-5 RASTER MEMORY
     ds_flowdir = None
     ds_dem = None
     ds_dem_adj = None
     ds_flows = None
-    ds_stream_ids = None
-    ds_allo = None
-    ds_dist = None
-    ds_flowaccum = None
+    ds_streams = None  # step 14 reads it back from disk
     gc.collect()
 
     # --- 6. FLOW CONDITION STREAMS (TauDEM C++ Subprocess) ---
@@ -785,7 +803,7 @@ def delineate_and_produce_hand(
     split_flows_gdf.to_file(split_flows_path, driver="GPKG", engine="pyogrio", index=False)
     split_points_gdf.to_file(split_points_path, driver="GPKG", engine="pyogrio", index=False)
 
-    del split_points_gdf, masked_cr_arr, masked_cp_arr
+    del split_points_gdf, masked_cr_arr, masked_cp_arr, arr
     gc.collect()
 
     # Re-open modified GDAL handle after Step 13 mitigation
@@ -825,14 +843,6 @@ def delineate_and_produce_hand(
     ds_gw_reach = tempCurrentBranchDataDir / f"gw_catchments_reaches_{current_branch_id}.tif"
 
     # Matches dev gdal_calc.py with Float32 output and NoData = ndv (-9999.0)
-    # ds_rem_zero = gdal_rem_zero_mask_in_memory(ds_rem, ds_gw_reach, nodata_val=ndv)
-    # persist_dataset(
-    #     ds_rem_zero,
-    #     tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif",
-    #     srs_wkt,
-    #     force=True,
-    #     nodata_val=ndv,
-    # )
     ds_rem_zero = rem_zero_mask_rioxarray(rem_tif_path, ds_gw_reach, nodata_val=ndv)
     ds_rem_zero.rio.to_raster(
         tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif",
@@ -843,6 +853,8 @@ def delineate_and_produce_hand(
 
     ds_rem = None
     ds_gw_reach = None
+    ds_gw_catchments_pixels = None
+    ds_streams = None
     gc.collect()
 
     # --- 16. RASTERIZE LANDSEA POLYGON ---
@@ -939,6 +951,7 @@ def delineate_and_produce_hand(
     ds_slopes = None
     ds_catch_filt = None
     ds_slopes_masked = None
+    del slp_arr, cat_arr, masked_slopes, band
     gc.collect()
 
     # --- Step 21: MAKE CATCHMENT AND STAGE FILES (In-Memory) ---
@@ -992,6 +1005,8 @@ def delineate_and_produce_hand(
             srs_wkt,
             nodata_val=ndv,
         )
+        del da_landsea, da_rem
+        gc.collect()
 
     # --- 23. HEAL HAND (NON-BRANCH ZERO) ---
     if is_healed_hand and current_branch_id != branch_zero_id:
@@ -999,7 +1014,6 @@ def delineate_and_produce_hand(
             f"--> [Step 23] Healed HAND to Remove Hydro-conditioning Artifacts {huc_number} {current_branch_id}"
         )
         ds_dem_orig = gdal.Open(str(tempCurrentBranchDataDir / f"dem_meters_{current_branch_id}.tif"))
-        # ds_rem_zero = gdal_heal_hand_in_memory(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
         ds_rem_zero = heal_hand_rioxarray(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
         persist_dataset(
             ds_rem_zero, tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif", srs_wkt
@@ -1089,6 +1103,7 @@ def delineate_and_produce_hand(
         min_stream_length=float(min_stream_length),
         huc_id=huc_number,
     )
+    del iris_df, hfab_slopes_df  # nationwide tables, not used again
 
     if len(sml_segs_df) > 0:
         sml_segs_df.to_csv(small_segs_csv, index=False)
@@ -1115,7 +1130,6 @@ def delineate_and_produce_hand(
         ds_dem_cond = tempCurrentBranchDataDir / f"dem_thalwegCond_{current_branch_id}.tif"
         ds_rem_zero = tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif"
 
-        # ds_rem_zero_healed = gdal_heal_hand_in_memory(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
         ds_rem_zero_healed = heal_hand_rioxarray(ds_rem_zero, ds_dem_orig, ds_dem_cond, nodata_val=ndv)
         persist_dataset(
             ds_rem_zero_healed,
@@ -1224,32 +1238,6 @@ def delineate_and_produce_hand(
             convert_raster_file_to_int16_in_memory(
                 str(tempCurrentBranchDataDir), str(catchments_tif), str(rem_zero_tif), nodata_out=32767
             )
-
-    # # --- Step 32: FINAL CATCHMENT RE-BURN AGAINST INT16 REM TEMPLATE ---
-    # log_step(f"--> [Step 32] Re-burning final catchment raster against int16 REM for {current_branch_id}")
-
-    # final_rem_tif = tempCurrentBranchDataDir / f"rem_zeroed_masked_{current_branch_id}.tif"
-    # out_catch_tif = (
-    #     tempCurrentBranchDataDir / f"gw_catchments_reaches_filtered_addedAttributes_{current_branch_id}.tif"
-    # )
-
-    # if final_rem_tif.is_file():
-    #     # Ensure cross_catch_gdf is strictly aligned by driving reach order before final rasterization
-    #     cross_hydro_order = {hid: idx for idx, hid in enumerate(cross_flows_gdf['HydroID'])}
-    #     cross_catch_gdf['_sort_key'] = cross_catch_gdf['HydroID'].map(cross_hydro_order)
-    #     cross_catch_gdf = (
-    #         cross_catch_gdf.sort_values('_sort_key').drop(columns=['_sort_key']).reset_index(drop=True)
-    #     )
-    #     cross_catch_gdf["HydroID_Index"] = np.arange(1, len(cross_catch_gdf) + 1, dtype=np.int16)
-
-    #     rasterize_vector(
-    #         vector_path_or_gdf=cross_catch_gdf,
-    #         template_raster_path=str(final_rem_tif),
-    #         output_raster_path=str(out_catch_tif),
-    #         attribute="HydroID_Index",
-    #         init_value=0,
-    #         dtype=np.int16,
-    #     )
 
     print(f"=== [SUCCESS] Completed delineate_hydros_and_produce_HAND for HUC {huc_number} ===")
 
