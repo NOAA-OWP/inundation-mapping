@@ -1,6 +1,137 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## 4.x.x.x - 2026-10-13 - [PR#1949](https://github.com/NOAA-OWP/inundation-mapping/pull/1949)
+
+## Summary
+
+`data/roads/pull_osm_roads.py` and `data/bridges/pull_osm_bridges.py` query the Overpass API per-HUC. Overpass has been unreliable at CONUS scale and periodically blocks AWS IP ranges as an anti-abuse policy, which makes both scripts unreliable from our AWS-hosted environments.
+
+This PR replaces them with a new pipeline that downloads daily-updated per-state `.osm.pbf` extracts from [Geofabrik](https://download.geofabrik.de/) instead, filters them locally with [`osmium-tool`](https://osmcode.org/osmium-tool/) (a CLI for extracting/converting OpenStreetMap data by tag, entirely offline — no API calls), and produces the same per-HUC outputs (as GeoParquet instead of GeoPackage).
+
+The old scripts are **not deleted** — they're moved into a `legacy/` subfolder in their respective domain directories (keeping their original filenames), so they stay available for reference without risk of accidental use.
+
+The road tag set also gains `residential` (named only), broadening it beyond the previous `motorway, trunk, primary, secondary, tertiary` set. 
+
+## Pipeline
+
+The pipeline runs in two stages: first, roads and bridges are downloaded and filtered into per-state GeoParquet files; then separate, dedicated scripts consume those state-level parquets and convert them into per-HUC outputs.
+
+`data/osm/` holds the two new files that are shared infrastructure used by both domains (bridge and roads). `pull_osm.py` (per-state download + osmium tag-filter + GeoParquet conversion) and `geofabrik_clip_utils.py` (the bbox/clip helper functions the two per-HUC scripts below both need). Everything downstream of `pull_osm.py` is domain-specific and lives in `data/roads/` or `data/bridges/`.
+
+### Roads
+
+```
+data/osm/pull_osm.py                        # per-state download
+  -> data/roads/make_osm_roads_per_huc.py    # per-HUC: clip + split by NWM catchment
+```
+
+### Bridges
+
+```
+data/osm/pull_osm.py                        # per-state download
+  -> data/bridges/make_osm_bridges_per_huc.py    # clip + dissolve touching lines
+  -> data/bridges/make_rasters_using_lidar.py    # download lidar for bridges, generate elevation tif, flag lidar coverage -> modified bridge file
+  -> data/bridges/make_dem_dif_for_bridges.py    # diff all of the HUC's bridge elevation tifs against its production DEM -> one DEM correction tif per HUC (+ VRT)
+```
+
+`make_rasters_using_lidar.py` and `make_dem_dif_for_bridges.py` are existing scripts (unchanged in purpose) that are part of the bridges pipeline — they're included here to show the full pipeline end-to-end. `make_rasters_using_lidar.py` has two outputs: for each bridge, it downloads lidar point clouds and where coverage exists builds a local lidar elevation tif ( this is the input the next script, `make_dem_dif_for_bridges.py`, diffs against the production DEM). It then writes the modified bridge file (`huc_{HUC8}_osm_bridges_modified.parquet`), which flags whether each bridge ended up with usable lidar coverage (`has_lidar_tif`).
+
+## `max_tasks_per_child` addition (`src/utils/shared_functions.py`)
+
+`pull_osm.py` processes all 53 states in parallel using a small pool of worker processes, each one handling states one after another. Partway through — repeatably around the 5th to 13th state — one of those workers would gradually run out of memory and get killed by the OS, crashing the whole run (confirmed via the system logs: a worker's memory use climbed to 80-94GB before it was killed).
+
+The cause: the line that reads each state's downloaded road/bridge data (`gpd.read_file()`) loads the whole file into memory at once. However, the memory it used wasn't being released once we were done with it — some of it quietly stayed behind in the worker process from one state to the next, building up until the worker ran out of room. We also tried explicitly deleting our variable holding that data (`del gdf`) right after each state, in case our own code was holding onto it by mistake — no effect, which told us it wasn't our Python code holding a reference at all; the memory was being kept by the underlying library itself, on its own side, somewhere `del` can't reach. We confirmed it wasn't simple memory fragmentation either — forcing the system to hand back any memory it could release (`malloc_trim`, the standard fix for that) made no difference — the only way to actually get the memory back was to kill that worker and start a fresh one.
+
+So `run_with_mp` (our shared parallel-processing helper) now supports an optional `max_tasks_per_child=N`: it retires and replaces a worker process after it finishes `N` tasks, guaranteeing the OS reclaims whatever memory that worker was holding onto, regardless of why it wasn't being freed on its own. This only changes behavior where it's turned on. `pull_osm.py` opts in with `N=1` (replacing its worker after every state); so does `make_rasters_using_lidar.py`, hardened elsewhere in this PR, which hit the same pattern and also opts in with `N=1` (replacing its worker after every HUC). Every other existing use of `run_with_mp` is unaffected.
+
+**When to use it**: if a parallel job ever crashes with an unexplained memory error or worker crash, try `N=1` and rerun — if the crash goes away, that confirms a worker is silently accumulating memory across tasks rather than a bug in the task itself. Worth keeping as a permanent fix once confirmed, as long as each task takes at least a few seconds (restarting a worker isn't free, so it's only worth it if tasks aren't near-instant); use `2-5` instead of `1` to spread that restart cost across a few tasks at a time. Skip it for jobs made of many small, fast tasks (restart cost would dominate).
+
+### Additions
+- `data/osm/pull_osm.py` — per-state download + osmium tag-filter + GeoParquet conversion for roads and bridges.
+- `data/osm/geofabrik_clip_utils.py` — shared per-state-parquet-to-HUC clipping helpers.
+- `data/roads/make_osm_roads_per_huc.py` — per-HUC road GeoParquet, replaces the per-HUC portion of `legacy/pull_osm_roads.py`.
+- `data/bridges/make_osm_bridges_per_huc.py` — per-HUC bridge GeoParquet + dissolve-touching-lines, replaces the per-HUC portion of `legacy/pull_osm_bridges.py`.
+
+### Changes
+- `data/bridges/make_rasters_using_lidar.py` — adjusted to read `bridges_{HUC8}.parquet` (GeoParquet) input; its own output also switched to GeoParquet; removed a crash-prone unused debug write, added a run-level master log, switched to `run_with_mp` (`max_tasks_per_child=1`) for per-HUC fault tolerance, and added resume support (skip completed HUCs, retry partial ones).
+- `data/bridges/make_dem_dif_for_bridges.py` — adjusted to read `bridges_{HUC8}.parquet` (GeoParquet) input. Also, `-d`/`--dem_dir` now accepts multiple folder paths (needed for Alaska, whose DEM tifs are split across two folders), with a duplicate-HUC-across-folders check.
+- `config/params_template.env` — added a `process_roads_fimpact` toggle (default `"True"`), mirroring the existing `process_buildings_fimpact` toggle. 
+- `data/roads/pull_osm_roads.py` -> `data/roads/legacy/pull_osm_roads.py` — deprecated, hard-stops on run with a redirect message.
+- `data/bridges/pull_osm_bridges.py` -> `data/bridges/legacy/pull_osm_bridges.py` — deprecated, hard-stops on run with a redirect message.
+- `src/utils/shared_functions.py` — added an optional `max_tasks_per_child` parameter to `run_with_mp` (see above), which also sets up the log file handlers again in each worker so worker log messages are not lost; dropped the now-unused `'roads'` key from `get_huc_vars()`.
+- `config/hv_deploy_params.env` — `HV_HAND_LOAD_PATTERN_4`, `_6` and `_8` now match `.parquet` instead of `.gpkg`, so a HydroVIS deploy picks up the bridge centroid, roads subset and crosswalked catchment files.
+- `data/wbd/clip_vectors_to_wbd.py` — adjusted to read the new GeoParquet format for bridge and roads; roads now transferred from the per-HUC directory (`osm_roads_per_huc_dir`) instead of clipped from a regional file.
+- `data/wbd/generate_pre_clip_fim_huc8.py` — adjusted for new format of roads data
+- `src/delineate_hydros_and_produce_HAND.sh` — adjusted to read the new GeoParquet format for bridge and roads
+- `tools/fimpacts_inundation.py` — adjusted to read the new GeoParquet format for roads
+- `src/heal_bridges_osm.py` — adjusted to read the new GeoParquet format.
+- `src/process_roads_fimpact.py` — adjusted to read the new GeoParquet format.
+- `src/bash_variables.env` — updated bridge data version and preclip version; added `osm_roads_per_huc_dir`; removed the now-unused `osm_roads`, `osm_roads_alaska`, `osm_roads_guam`, `osm_roads_americansamoa` vars.
+## v4.10.x.x - 2026-07-27 - [PR#1899](https://github.com/NOAA-OWP/inundation-mapping/pull/1899)
+
+Adds three new HUC8s in Alaska for Fairbanks (`19080306` and `19080307`) and Juneau (`19010301`). These data are derived from IFSAR 5-meter DTMs acquired from the State of Alaska Division of Geological and Geophysical Surveys (DGGS) and vector features (flowpaths, catchments, and lakes) from GEOGLOWS. These data are combined into a subregion called "North Alaska" to differentiate them from the "South Alaska" subregion around Anchorage based on DEMs from 3DEP and NHDPlusHR vector data. The two subregion datasets are combined into one "Alaska" region where possible. This naming convention has been propagated through the codebase as well as the EFS inputs. To generate the new inputs, preclipped vectors from `20260925` were copied to `20261118`, and the three new HUCs were regenerated with this PR's code and copied into that folder. Because the North Alaska DEMs are clipped to the HUC8 boundaries, the preclip buffers for these HUCs are clipped to the DEM domain and are only slightly larger than the HUCs. Note that because these new HUCs are outside of the NWM domain, NWM recurrence flows are not available and FIMpacts cannot be generated yet.
+
+Additionally, extensive modularization and reorganization of preprocessing scripts and input data occurred:
+
+- Orchestration & Workflow Separation: Relocated top-level controller scripts from `data/` to `workflows/data/` (`preprocess_NorthAlaska.py` and `preprocess_PacificIslands.py`). Decoupled embedded logic into distinct, modular 4-stage pipelines (DEM, WBD, Hydrography, NFHL) with execution flags (`--skip-dem`, `--skip-wbd`, `--skip-hydro`, `--skip-nfhl`) to enable independent step execution and targeted dry-runs.
+
+- Elevation Preprocessing Modularization: Extracted raster extraction, reprojection, and unit conversion (cm to m) for Pacific Island NED snapshots into a standalone module (`data/elevation/preprocess_nhdplus_ned.py`), aligning with the existing DGGS IFSAR module (`data/elevation/preprocess_dggs_ifsar.py`).
+
+- Hydrography Vector Decoupling: Separated hydrography processing from regional boundaries and orchestrators. Created dedicated modules for North Alaska reference fabric hydrography (`data/hydrography/preprocess_nhdplus_NorthAlaska.py`) and Pacific Island snapshots (`data/hydrography/preprocess_nhdplus_pi.py`), standardizing layer naming (`ID`, `to`, `order_`, `Lake`), coastline sink routing, and headwater derivation.
+
+- FEMA NFHL Consolidation: Merged duplicate download routines and entry points into a consolidated module at `data/hazards/get_fema_nfhl.py`, providing both the high-level programmatic interface (`fetch_nfhl_by_hucs`) and the multiprocessing worker engine (`download_nfhl_wrapper`) with unified output routing.
+
+- VRT & DEM Domain Tooling: Standardized `/data/inputs/dems/vrt` as the single centralized directory for all regional DEM VRTs, pit-fill VRTs, and `DEM_Domain_*.parquet` polygon extent files. Created `src/utils/create_domain_vrt.py` as a multi-directory aggregator capable of stitching disparate source rasters across regions (such as North and South Alaska) into unified domain layers.
+
+- Code Standards & Linting Configuration: Updated repository linting rules in `pyproject.toml` (`[tool.flake8] per-file-ignores = "workflows/*: E402"`).
+
+### Additions
+
+- `data/`
+    - `elevation/`
+        - `preprocess_dggs_ifsar.py`: extracts, mosaics, reprojects, and clips DGGS IFSAR 5-meter DTMs to 10-meter HUC8 DEMs for the North Alaska region
+        - `preprocess_nhdplus_ned.py`: reprojects (now bilinear resampling to Float32; previously GDAL's default nearest neighbor), converts units (cm to m), and builds VRTs for NED snapshot DEMs for the Pacific Island region (extracted from `data/nhdplus/preprocess_nhdplus.py`)
+    - `hydrography/`
+        - `preprocess_nhdplus_NorthAlaska.py`: reprojects GEOGLOWS flowpaths, catchments, and lakes, joins lakes to flowpaths, and derives headwaters for North Alaska (`subset_to_region=False` keeps the whole reference fabric so HUC buffer areas used by preclipping are included)
+        - `preprocess_nhdplus_pi.py`: preprocesses NHDPlus streams, lakes, catchments, and headwaters for the Pacific Island region (extracted from `data/nhdplus/preprocess_nhdplus.py`)
+    - `watersheds/`
+        - `preprocess_wbd_ak.py` and `preprocess_wbd_pi.py`: subset and project WBD boundaries for the Alaska and Pacific Island regions, respectively
+- `src/utils/create_domain_vrt.py`: creates a VRT (`create_vrt_file()`) and DEM domain polygon (`polygonize_extent()`) from one or more source folders (e.g., combining North and South Alaska)
+- `workflows/data/`
+    - `preprocess_NorthAlaska.py`: orchestrates North Alaska preprocessing (DGGS IFSAR DEMs, WBD, and FEMA NFHL per region, then hydrography once for the whole reference fabric, writing the `*_Alaska.gpkg` files used by `bash_variables.env`)
+    - `preprocess_PacificIslands.py`: orchestrates Guam and American Samoa preprocessing (NED DEMs, WBD, hydrography, and FEMA NFHL); replaces `data/nhdplus/preprocess_nhdplus.py`
+
+### Removals
+
+- `data/nhdplus/preprocess_nhdplus.py`: split into the `data/elevation/`, `data/hydrography/`, `data/watersheds/`, and `workflows/data/` modules above
+
+### Changes
+
+- `.github/PULL_REQUEST_TEMPLATE.md`: fix spelling error
+- `config/huc_lists/full_huc_list.lst`: added new HUCs to full HUC list
+- `data/`
+    - `bridges/make_dem_dif_for_bridges.py`: updated to reflect new location of `create_vrt_file`
+    - `create_vrt_file.py`: moved to `src/utils/create_vrt_file.py` and updated to produce VRTs from multiple folders and save the output VRT to a specified location
+    - `get_sample_data.py`: selects North or South Alaska lakes by HUC
+    - `nfhl/download_fema_nfhl.py`: moved to `hazards/get_fema_nfhl.py` and updated URL
+    - `usgs/acquire_and_preprocess_3dep_dems.py`: removed DEM domain polygonization and the `skip_polygons` option (now done by `src/utils/create_domain_vrt.py`)
+    - `wbd/`
+        - `clip_vectors_to_wbd.py`: updated to work with GEOGLOWS data and the renamed `get_huc_vars()` keys. Streams whose downstream segment is outside the HUC buffer are always marked as outlets for North Alaska HUCs (other HUCs are unchanged). Drops the `HUC8` and `index_right` columns from GEOGLOWS flowpaths to avoid duplicate columns in spatial joins.
+        - `generate_pre_clip_fim_huc8.py`: renamed preclip flags (`nwm_lakes` → `lakes`, `nwm_streams_headwater` → `streams_headwater`, `nwm_catchments` → `catchments`) and updated comments
+        - `preprocess_wbd.py`: updated comments
+- `pyproject.toml`: allow `E402 module level import not at top of file` in workflow files
+- `src/`
+    - `bash_variables.env`: updated preclip date to `20261118`, moved DEM VRTs and DEM domains to `/data/inputs/dems/vrt`, and added North and South Alaska inputs
+    - `delineate_hydros_and_produce_HAND.sh`: updated for new `polygonize_raster.py` arguments (`-i`, `-o`, `-f`)
+    - `run_huc.sh`: added comments and a log message
+    - `utils/`
+        - `polygonize_raster.py`: added `polygonize_extent()` to create the DEM domain; command-line arguments are now flags (`-i`, `-o`, `-f`)
+        - `shared_functions.py`: added `NORTH_ALASKA_HUCS`; `get_huc_vars()` selects North or South Alaska inputs by HUC and renames keys (`NLD` → `levees`, `nwm_catchments` → `catchments`)
+- `tools/`
+    - `catfim/vis_categorical_fim.py`: added a TODO noting the DEM path is out of date
+    - `run_test_case_mannN_optz_func.py`: uses `get_huc_vars()` for the Alaska lakes mask (replaces the removed `input_nwm_lakes_Alaska`)
+
 ## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
 
 This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 
