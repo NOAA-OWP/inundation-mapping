@@ -34,6 +34,7 @@ from accumulate_headwaters import accumulate_headwaters_in_memory
 from add_crosswalk import add_crosswalk_in_memory
 from adjust_thalweg_lateral import adjust_thalweg_lateral_in_memory
 from filter_catchments_and_add_attributes import filter_catchments_and_add_attributes_in_memory
+from gage_watershed import WATERSHED_NODATA, gage_watershed, points_to_raster
 from heal_bridges_osm import heal_bridges_osm_in_memory
 from make_rem import create_rem_in_memory
 from make_stages_and_catchlist import (
@@ -45,7 +46,6 @@ from mask_dem import mask_dem_in_memory
 from mitigate_branch_outlet_backpool import mitigate_branch_outlet_backpool_in_memory
 from process_buildings_fimpact import process_buildings_fimpact_in_memory
 from process_roads_fimpact import process_roads_fimpact_in_memory
-from reachID_grid_to_vector_points import reachID_grid_to_vector_points_in_memory
 from split_flows import split_flows_in_memory
 from unique_pixel_and_allocation import unique_pixel_allocation_in_memory
 
@@ -442,7 +442,6 @@ def delineate_and_produce_hand(
 
     # Core Parameters (Extracted strictly from env files)
     ncores_fd = get_req("ncores_fd", str)
-    ncores_gw = get_req("ncores_gw", str)
     mask_leveed_area_toggle = get_req("mask_leveed_area_toggle", str)
     branch_id_attribute = get_req("branch_id_attribute", str)
     levee_id_attribute = get_req("levee_id_attribute", str)
@@ -750,69 +749,42 @@ def delineate_and_produce_hand(
     del flows_gdf, lakes_gdf
     gc.collect()
 
-    # --- 10. GAGE WATERSHED FOR REACHES (TauDEM C++ Subprocess) ---
-    log_step(f"--> [Step 10] Gage Watershed for Reaches {huc_number} {current_branch_id}")
-    run_python_script(
-        srcDir / "run_taudem_subprocess.py",
-        [
-            "gagewatershed",
-            "-n",
-            ncores_gw,
-            "-t",
-            taudemDir,
-            "-p",
-            tempCurrentBranchDataDir / f"flowdir_d8_burned_filled_{current_branch_id}.tif",
-            "-gw",
-            tempCurrentBranchDataDir / f"gw_catchments_reaches_{current_branch_id}.tif",
-            "-o",
-            tempCurrentBranchDataDir / f"demDerived_reaches_split_points_{current_branch_id}.gpkg",
-            "-id",
-            tempCurrentBranchDataDir / f"idFile_{current_branch_id}.txt",
-        ],
-    )
+    # --- 10. GAGE WATERSHED FOR REACHES (In-Memory) ---
+    log_step(f"--> [Step 10] Gage Watershed for Reaches (In-Memory) {huc_number} {current_branch_id}")
+    with rio.open(tempCurrentBranchDataDir / f"flowdir_d8_burned_filled_{current_branch_id}.tif") as src:
+        flow_dir = src.read(1)
+        gw_profile = src.profile
+    gw_profile.update(dtype="int32", nodata=WATERSHED_NODATA, compress="LZW", BIGTIFF="YES")
 
-    # --- Step 11: VECTORIZE FEATURE ID CENTROIDS (In-Memory) ---
-    log_step(f"--> [Step 11] Vectorize Pixel Centroids in-memory {huc_number} {current_branch_id}")
+    reach_ids = points_to_raster(split_points_gdf, flow_dir.shape, gw_profile["transform"])
+    gage_watershed(flow_dir, reach_ids)
+    with rio.open(
+        tempCurrentBranchDataDir / f"gw_catchments_reaches_{current_branch_id}.tif", "w", **gw_profile
+    ) as dst:
+        dst.write(reach_ids, 1)
+    del reach_ids
 
-    stream_pixels_tif = tempCurrentBranchDataDir / f"demDerived_streamPixels_{current_branch_id}.tif"
-    flows_points_gpkg = tempCurrentBranchDataDir / f"flows_points_pixels_{current_branch_id}.gpkg"
+    # --- 11. NUMBER THE STREAM PIXELS (In-Memory) ---
+    log_step(f"--> [Step 11] Number the Stream Pixels (In-Memory) {huc_number} {current_branch_id}")
+    with rio.open(tempCurrentBranchDataDir / f"demDerived_streamPixels_{current_branch_id}.tif") as src:
+        is_stream = src.read(1) >= 1
 
-    with rio.open(stream_pixels_tif) as src_stream_pixels:
-        flows_pts_gdf = reachID_grid_to_vector_points_in_memory(
-            raster=src_stream_pixels, index_option="featureID", output_points_filename=str(flows_points_gpkg)
-        )
+    if not is_stream.any():
+        raise ValueError(f"[Step 11 ERROR] demDerived_streamPixels_{current_branch_id}.tif has no streams!")
 
-    if flows_pts_gdf is None or flows_pts_gdf.empty:
-        raise ValueError(
-            f"[Step 11 ERROR] flows_points_pixels_{current_branch_id}.gpkg is empty! "
-            "Check demDerived_streamPixels.tif generation."
-        )
+    pixel_ids = np.zeros(is_stream.shape, dtype=np.int32)
+    pixel_ids[is_stream] = np.arange(1, np.count_nonzero(is_stream) + 1)
 
-    del flows_pts_gdf
+    # --- 12. GAGE WATERSHED FOR PIXELS (In-Memory) ---
+    log_step(f"--> [Step 12] Gage Watershed for Pixels (In-Memory) {huc_number} {current_branch_id}")
+    gage_watershed(flow_dir, pixel_ids)
+    with rio.open(
+        tempCurrentBranchDataDir / f"gw_catchments_pixels_{current_branch_id}.tif", "w", **gw_profile
+    ) as dst:
+        dst.write(pixel_ids, 1)
+
+    del flow_dir, is_stream, pixel_ids
     gc.collect()
-
-    # --- 12. GAGE WATERSHED FOR PIXELS (TauDEM C++ Subprocess) ---
-    log_step(f"--> [Step 12] Gage Watershed for Pixels {huc_number} {current_branch_id}")
-    gw_pixels_tif = tempCurrentBranchDataDir / f"gw_catchments_pixels_{current_branch_id}.tif"
-    run_python_script(
-        srcDir / "run_taudem_subprocess.py",
-        [
-            "gagewatershed",
-            "-n",
-            ncores_gw,
-            "-t",
-            taudemDir,
-            "-p",
-            tempCurrentBranchDataDir / f"flowdir_d8_burned_filled_{current_branch_id}.tif",
-            "-gw",
-            gw_pixels_tif,
-            "-o",
-            tempCurrentBranchDataDir / f"flows_points_pixels_{current_branch_id}.gpkg",
-            "-id",
-            tempCurrentBranchDataDir / f"idFile_{current_branch_id}.txt",
-        ],
-    )
-    ds_gw_catchments_pixels = gdal.Open(str(gw_pixels_tif))
 
     # --- Step 13: CATCH AND MITIGATE BRANCH OUTLET BACKPOOL ERROR ---
     log_step(

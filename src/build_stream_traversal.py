@@ -109,66 +109,38 @@ class build_stream_traversal_columns(object):
                 bOK = False
 
             if not bOK:
-                streams[from_node] = ''
-                streams[to_node] = ''
-
                 streams = streams.sort_values(by=[hydro_id], ascending=True).copy()
 
-                xy_dict = {}
+                # Number the nodes in the order that the streams reach them
+                nodes = {}
+                from_nodes, to_nodes = [], []
                 bhasnullshape = False
-                for idx, row in streams[['geometry', from_node, to_node]].iterrows():
-                    geom = row['geometry']
+                for geom in streams.geometry:
                     if geom and not geom.is_empty:
-                        # From Node
-                        firstx = round(geom.coords.xy[0][0], 7)
-                        firsty = round(geom.coords.xy[1][0], 7)
-                        from_key = f"{firstx},{firsty}"
-                        if from_key not in xy_dict:
-                            xy_dict[from_key] = len(xy_dict) + 1
-                        streams.at[idx, from_node] = xy_dict[from_key]
-
-                        # To Node
-                        lastx = round(geom.coords.xy[0][-1], 7)
-                        lasty = round(geom.coords.xy[1][-1], 7)
-                        to_key = f"{lastx},{lasty}"
-                        if to_key not in xy_dict:
-                            xy_dict[to_key] = len(xy_dict) + 1
-                        streams.at[idx, to_node] = xy_dict[to_key]
+                        x, y = geom.coords.xy
+                        first_point = (round(x[0], 7), round(y[0], 7))
+                        last_point = (round(x[-1], 7), round(y[-1], 7))
+                        from_nodes.append(nodes.setdefault(first_point, len(nodes) + 1))
+                        to_nodes.append(nodes.setdefault(last_point, len(nodes) + 1))
                     else:
+                        from_nodes.append('')
+                        to_nodes.append('')
                         bhasnullshape = True
+
+                streams[from_node] = from_nodes
+                streams[to_node] = to_nodes
 
                 if bhasnullshape:
                     print("Some of the input features have a null shape.")
                 else:
                     print('Generated To/From Nodes')
 
-            # 4. Create NextDownID field
-            if next_down_id not in streams.columns:
-                streams[next_down_id] = -1
+            # 4. Create NextDownID field: the first stream that starts at the node where this one ends
+            first_stream = {}
+            for node, hid in zip(streams[from_node], streams[hydro_id]):
+                first_stream.setdefault(node, hid)
 
-            # Build downstream node lookup dictionary
-            dnodes = {}
-            for _, row in streams[[from_node, hydro_id]].iterrows():
-                fn = row[from_node]
-                hid = row[hydro_id]
-                if fn in dnodes:
-                    dnodes[fn].append(hid)
-                else:
-                    dnodes[fn] = [hid]
-
-            # Populate NextDownID
-            for idx, urow in streams[[next_down_id, to_node, hydro_id]].iterrows():
-                tn = urow[to_node]
-                next_down_ids = dnodes.get(tn, [])
-
-                if len(next_down_ids) == 0:
-                    nextdownIDcol = -1
-                elif len(next_down_ids) == 1:
-                    nextdownIDcol = next_down_ids[0]
-                else:
-                    nextdownIDcol = next_down_ids[0]
-
-                streams.at[idx, next_down_id] = nextdownIDcol
+            streams[next_down_id] = [first_stream.get(node, -1) for node in streams[to_node]]
 
             # Guarantee From_Node and To_Node exist cleanly on output
             streams[from_node] = streams[from_node].astype(str)

@@ -8,18 +8,23 @@ Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. All of the
 ### Additions
 - `src/`
     - `delineate_hydros_and_produce_HAND.py`: Replaces `delineate_hydros_and_produce_HAND.sh`. Runs the same steps, but in one Python process.
+    - `gage_watershed.py`: Finds the area that drains to each stream reach and stream pixel. Replaces TauDEM's `gagewatershed`, which took minutes for large HUCs.
     - `utils/`
         - `rasterize_vector.py`: Converts from vector to raster to match a template raster, from a file or a GeoDataFrame.
         - `spatial.py`: Adds `sjoin()` and `clip()`, which make sure that both inputs use the same CRS before calling the GeoPandas functions.
 
 ### Changes
 - `config/`
-    - `deny_branch_zero.lst` and `deny_branches.lst`: Added the new intermediate `.gpkg` files.
+    - `deny_branch_zero.lst` and `deny_branches.lst`: Added the new intermediate `.gpkg` files. Removed `flows_points_pixels_{}` and `idFile_{}.txt`, which are no longer made.
+    - `params_template.env`: Removed `ncores_gw` because only `gagewatershed` used it.
 - `src/`
     - `run_huc.sh` and `run_by_branch.sh`: Call `delineate_hydros_and_produce_HAND.py`.
     - `accumulate_headwaters.py`: Runs in memory. Removed the command-line option because only `delineate_hydros_and_produce_HAND.sh` used it.
-    - `add_crosswalk.py`, `adjust_thalweg_lateral.py`, `filter_catchments_and_add_attributes.py`, `heal_bridges_osm.py`, `make_rem.py`, `make_stages_and_catchlist.py`, `mask_dem.py`, `mitigate_branch_outlet_backpool.py`, `process_buildings_fimpact.py`, `process_roads_fimpact.py`, `reachID_grid_to_vector_points.py`, `split_flows.py`, `unique_pixel_and_allocation.py`, and `utils/polygonize_raster.py`: Added functions that run in memory. These files can still be run from the command line.
+    - `add_crosswalk.py`, `adjust_thalweg_lateral.py`, `filter_catchments_and_add_attributes.py`, `heal_bridges_osm.py`, `make_rem.py`, `make_stages_and_catchlist.py`, `mask_dem.py`, `mitigate_branch_outlet_backpool.py`, `process_buildings_fimpact.py`, `process_roads_fimpact.py`, `split_flows.py`, `unique_pixel_and_allocation.py`, and `utils/polygonize_raster.py`: Added functions that run in memory. These files can still be run from the command line.
     - `adjust_floodplains.py`, `associate_levelpaths_with_levees.py`, `bathymetric_adjustment.py`, `buffer_stream_branches.py`, `build_stream_traversal.py`, `stream_branches.py`, and `usgs_gage_crosswalk.py`: Use `sjoin()` and `clip()` from `utils/spatial.py`.
+    - `split_flows.py`: Only streams that touch the edge of the HUC or a lake go through the GeoPandas overlay, which is much faster for large HUCs. The split reaches no longer store repeated points.
+    - `build_stream_traversal.py`: Numbers the nodes and finds the next downstream reach without looping over the rows of the table, which is faster.
+    - `run_taudem_subprocess.py`: Removed `gagewatershed`.
     - `bathymetric_adjustment.py`: Only reads the columns it needs from the AI-based bathymetry data to use less memory.
     - `src_adjust_usgs_rating_trace.py`: Reads the USGS rating curves in chunks and only keeps the gages in the HUC to use less memory.
     - `longitudinal_flow_adjustment.py`: Only sets `Longitudinal_adjustment_applied` to `True` if the discharge changes by more than 0.0001 m3/s.
@@ -31,6 +36,7 @@ Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. All of the
 
 ### Removals
 - `src/delineate_hydros_and_produce_HAND.sh`: Replaced by `src/delineate_hydros_and_produce_HAND.py`.
+- `src/reachID_grid_to_vector_points.py`: No longer needed because `gage_watershed.py` uses the stream pixels directly.
 
 <br/>
 

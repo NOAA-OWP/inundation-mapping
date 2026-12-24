@@ -33,9 +33,6 @@ flowdir_d8_burned_filled_{}.tif
 flowdir_d8_burned_filled_flows_{}.tif
 flows_grid_boolean_{}.tif
 flows_grid_boolean_euclidean_distance_{}.tif
-flows_points_pixels_{}.gpkg
-flows_points_pixels_{}.parquet
-flows_points_pixels_{}.shp
 gw_catchments_pixels_{}.parquet
 gw_catchments_pixels_{}.tif
 gw_catchments_reaches_{}.gpkg
@@ -47,7 +44,6 @@ gw_catchments_reaches_filtered_addedAttributes_{}_int32.tif
 # gw_catchments_reaches_filtered_addedAttributes_crosswalked_{}.parquet
 headwaters_{}.tif
 # hydroTable_{}.csv
-idFile_{}.txt
 LandSea_subset_{}.tif
 levee_levelpaths.csv
 nld_rasterized_elev_{}.tif

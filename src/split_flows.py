@@ -3,13 +3,13 @@
 import argparse
 import os
 import sys
-from collections import OrderedDict
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
+import shapely
 from shapely import ops, wkt
 from shapely.geometry import LineString, Point
 from shapely.ops import split as shapely_ops_split
@@ -56,6 +56,84 @@ def snap_and_trim_flow(snapped_point, flows):
         flows["geometry"] = flow_geometry
 
     return flows
+
+
+def split_lines_at_polygons(lines: gpd.GeoDataFrame, polygons: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """
+    Splits lines where they cross the edge of a polygon, and keeps the parts inside and outside.
+
+    Same result as gpd.overlay(lines, polygons, how="identity", keep_geom_type=True), but only the lines that touch
+    a polygon's edge go through the overlay. The overlay compares every line with the whole polygon, which takes
+    minutes for a large HUC, and most streams are nowhere near the HUC boundary or a lake.
+
+    Parameters
+    ----------
+    lines : gpd.GeoDataFrame
+        Lines to split.
+    polygons : gpd.GeoDataFrame
+        Polygons to split the lines with, in the same CRS as the lines.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        The parts inside the polygons, followed by the parts outside, each in the order of the input lines.
+    """
+    lines = lines.reset_index(drop=True).assign(line_order=range(len(lines)))
+    polygons = polygons[["geometry"]].reset_index(drop=True).assign(polygon_order=range(len(polygons)))
+
+    # Lines that touch the edge of a polygon, or cross themselves (the overlay also splits those)
+    on_edge = lines.index.isin(lines.sindex.query(polygons.boundary, predicate="intersects")[1])
+    on_edge |= ~lines.is_simple
+    if not (polygons.is_valid & polygons.geom_type.isin(["Polygon", "MultiPolygon"])).all():
+        on_edge[:] = True  # The overlay repairs unusual polygons first, so leave all of the lines to it
+
+    # The rest are completely inside or completely outside, so they stay as they are
+    polygon_index, line_index = lines[~on_edge].sindex.query(polygons.geometry, predicate="contains")
+    inside = lines[~on_edge].iloc[line_index].assign(polygon_order=polygon_index)
+    outside = lines[~on_edge & ~lines["line_order"].isin(inside["line_order"])]
+
+    parts = [inside, outside]
+    if on_edge.any():
+        parts.append(gpd.overlay(lines[on_edge], polygons, how="identity", keep_geom_type=True))
+    parts = pd.concat(parts, ignore_index=True)
+    parts["is_outside"] = parts["polygon_order"].isna()
+    parts = parts.sort_values(["is_outside", "line_order", "polygon_order"], ignore_index=True)
+
+    return parts.drop(columns=["is_outside", "line_order", "polygon_order"])
+
+
+def split_line_by_length(coords: np.ndarray, max_length: float) -> list[np.ndarray]:
+    """
+    Splits a line into pieces of about the same length. The line is only split at its own vertices.
+
+    Parameters
+    ----------
+    coords : np.ndarray
+        Coordinates of the line, one row per vertex.
+    max_length : float
+        Lines shorter than this stay in one piece.
+
+    Returns
+    -------
+    list[np.ndarray]
+        Coordinates of each piece. A piece starts at the vertex where the one before it ends.
+    """
+    vertex_spacing = np.sqrt((np.diff(coords, axis=0) ** 2).sum(axis=1))
+    length = vertex_spacing.cumsum()[-1]
+    if length < max_length:
+        return [coords]
+
+    split_length = length / np.ceil(length / max_length)
+    pieces = []
+    start = 0
+    while start < len(coords) - 1:
+        # The first vertex that is at least split_length away from the start of the piece
+        distance = vertex_spacing[start:].cumsum()
+        end = min(start + 1 + np.searchsorted(distance, split_length), len(coords) - 1)
+        pieces.append(coords[start : end + 1])
+        start = end
+
+    return pieces
 
 
 def split_flows_in_memory(
@@ -108,11 +186,7 @@ def split_flows_in_memory(
                 flows = snap_and_trim_flow(snapped_point, flows)
 
     # 2. Split stream segments at HUC8 boundaries
-    flows = (
-        gpd.overlay(flows, wbd8, how="union", keep_geom_type=True)
-        .explode(index_parts=True)
-        .reset_index(drop=True)
-    )
+    flows = split_lines_at_polygons(flows, wbd8).explode(index_parts=True).reset_index(drop=True)
 
     flows = flows[~flows.is_empty]
 
@@ -135,11 +209,7 @@ def split_flows_in_memory(
             sys.exit(1)
 
         lakes = lakes_gdf.filter(items=[lake_id_column, "geometry"]).set_index(lake_id_column)
-        flows = (
-            gpd.overlay(flows, lakes, how="union", keep_geom_type=True)
-            .explode(index_parts=True)
-            .reset_index(drop=True)
-        )
+        flows = split_lines_at_polygons(flows, lakes).explode(index_parts=True).reset_index(drop=True)
         lakes_buffer = lakes.copy()
         lakes_buffer["geometry"] = lakes.buffer(lakes_buffer_input)
 
@@ -149,67 +219,20 @@ def split_flows_in_memory(
         sys.exit(FIM_exit_codes.NO_FLOWLINES_EXIST.value)
 
     # 4. Length-splitting and DEM Slope calculation (in-memory)
-    split_flows_geoms = []
-    slopes = []
+    pieces = []
+    for lineString in flows.geometry.remove_repeated_points():
+        # Reverse geometry order (necessary for BurnLines) and skip lines of zero length
+        if lineString.length > 0:
+            pieces.extend(split_line_by_length(shapely.get_coordinates(lineString)[::-1], max_length))
 
-    for _, lineString in enumerate(flows.geometry):
-        lineString = LineString(lineString.coords[::-1])
-        if lineString.length == 0:
-            continue
+    split_flows_gdf = gpd.GeoDataFrame(geometry=[LineString(piece) for piece in pieces], crs=flows_crs)
 
-        if lineString.length < max_length:
-            split_flows_geoms.append(lineString)
-            line_points = [point for point in zip(*lineString.coords.xy)]
-            start_elev, end_elev = [
-                i[0] for i in rasterio.sample.sample_gen(dem_dataset, [line_points[0], line_points[-1]])
-            ]
-            slope = float(abs(start_elev - end_elev) / lineString.length)
-            slopes.append(max(slope, slope_min))
-            continue
+    # Slope between the two ends of each piece
+    ends = [tuple(xy) for piece in pieces for xy in (piece[0], piece[-1])]
+    elev = np.array([value[0] for value in rasterio.sample.sample_gen(dem_dataset, ends)]).reshape(-1, 2)
+    slopes = np.abs(elev[:, 0] - elev[:, 1]) / split_flows_gdf.length.to_numpy()
+    split_flows_gdf.insert(0, "S0", np.maximum(slopes, slope_min))
 
-        splitLength = lineString.length / np.ceil(lineString.length / max_length)
-        cumulative_line = []
-        last_point = []
-        last_point_in_entire_lineString = list(zip(*lineString.coords.xy))[-1]
-
-        for point in zip(*lineString.coords.xy):
-            cumulative_line.append(point)
-            if last_point:
-                cumulative_line = [last_point] + cumulative_line
-            elif len(cumulative_line) == 1:
-                continue
-
-            if LineString(cumulative_line).length >= splitLength:
-                splitLineString = LineString(cumulative_line)
-                split_flows_geoms.append(splitLineString)
-
-                start_elev, end_elev = [
-                    i[0]
-                    for i in rasterio.sample.sample_gen(
-                        dem_dataset, [cumulative_line[0], cumulative_line[-1]]
-                    )
-                ]
-                slope = float(abs(start_elev - end_elev) / splitLineString.length)
-                slopes.append(max(slope, slope_min))
-
-                last_point = cumulative_line[-1]
-                if last_point == last_point_in_entire_lineString:
-                    continue
-                cumulative_line = []
-
-        if cumulative_line:
-            splitLineString = LineString(cumulative_line)
-            split_flows_geoms.append(splitLineString)
-            start_elev, end_elev = [
-                i[0]
-                for i in rasterio.sample.sample_gen(dem_dataset, [cumulative_line[0], cumulative_line[-1]])
-            ]
-            slope = float(abs(start_elev - end_elev) / splitLineString.length)
-            slopes.append(max(slope, slope_min))
-
-    split_flows_gdf = gpd.GeoDataFrame(
-        {"S0": slopes, "geometry": split_flows_geoms}, crs=flows_crs, geometry="geometry"
-    )
     split_flows_gdf["LengthKm"] = split_flows_gdf.geometry.length * toMetersConversion
 
     if lakes_buffer is not None:
@@ -238,21 +261,19 @@ def split_flows_in_memory(
         sys.exit(FIM_exit_codes.NO_FLOWLINES_EXIST.value)
 
     # 6. Generate Split Points Layer in-memory
-    split_points = OrderedDict()
-    for _, segment in split_flows_gdf.iterrows():
-        lineString = segment.geometry
-        for point in zip(*lineString.coords.xy):
-            if point in split_points:
-                if segment.NextDownID != split_points[point]:
-                    split_points[point] = segment["HydroID"]
-            else:
-                split_points[point] = segment["HydroID"]
-
-    hydroIDs_points = list(split_points.values())
-    point_geoms = [Point(*point) for point in split_points.keys()]
+    split_points = {}
+    for lineString, hydro_id, next_down_id in zip(
+        split_flows_gdf.geometry, split_flows_gdf["HydroID"], split_flows_gdf["NextDownID"]
+    ):
+        for point in map(tuple, shapely.get_coordinates(lineString).tolist()):
+            # A point shared by two segments belongs to the downstream segment
+            if point not in split_points or split_points[point] != next_down_id:
+                split_points[point] = hydro_id
 
     split_points_gdf = gpd.GeoDataFrame(
-        {"id": hydroIDs_points, "geometry": point_geoms}, crs=flows_crs, geometry="geometry"
+        {"id": list(split_points.values())},
+        geometry=gpd.points_from_xy(*zip(*split_points.keys())),
+        crs=flows_crs,
     )
 
     return split_flows_gdf, split_points_gdf
