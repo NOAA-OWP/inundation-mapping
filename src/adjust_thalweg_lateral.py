@@ -19,7 +19,7 @@ def adjust_thalweg_laterally(
 ):
     # ------------------------------------ Get catchment_min_dict ----------------------------------------- #
     # The following algorithm searches for the zonal minimum elevation in each pixel catchment
-    @njit
+    @njit(cache=True)
     def make_zone_min_dict(elevation_window, zone_min_dict, zone_window, cost_window, cost_tolerance, ndv):
         for i, elev_m in enumerate(zone_window):
             # If the zone really exists in the dictionary, compare elevation values.
@@ -39,7 +39,7 @@ def adjust_thalweg_laterally(
         return zone_min_dict
 
     # ------------------------------------ Assign zonal min to thalweg ------------------------------------ #
-    @njit
+    @njit(cache=True)
     def minimize_thalweg_elevation(dem_window, zone_min_dict, zone_window, thalweg_window):
         # Copy elevation values into new array that will store the minimized elevation values.
         dem_window_to_return = np.empty_like(dem_window)

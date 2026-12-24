@@ -1,6 +1,34 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.x.x - 2026-12-23 - [PR#1988](https://github.com/NOAA-OWP/inundation-mapping/pull/1988)
+
+Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. It runs the same steps in the same order and calls the same functions, but in one Python process instead of starting Python for every step. Steps that took minutes for large HUCs (splitting the streams and finding the area that drains to each reach and pixel) are also much faster. The outputs match `dev`.
+
+### Additions
+- `src/`
+    - `delineate_hydros_and_produce_HAND.py`: Replaces `delineate_hydros_and_produce_HAND.sh`.
+    - `gage_watershed.py`: Finds the area that drains to each stream reach and stream pixel. Replaces TauDEM's `gagewatershed`, which took minutes for large HUCs.
+
+### Changes
+- `config/`
+    - `deny_branch_zero.lst` and `deny_branches.lst`: Removed `flows_points_pixels_{}` and `idFile_{}.txt`, which are no longer made.
+    - `params_template.env`: Removed `ncores_gw` because only `gagewatershed` used it.
+- `src/`
+    - `run_huc.sh` and `run_by_branch.sh`: Call `delineate_hydros_and_produce_HAND.py`.
+    - `split_flows.py`: Only streams that touch the edge of the HUC or a lake go through the GeoPandas overlay, which is much faster for large HUCs. The split reaches no longer store repeated points.
+    - `build_stream_traversal.py`: Numbers the nodes and finds the next downstream reach without looping over the rows of the table, which is faster.
+    - `adjust_thalweg_lateral.py` and `make_rem.py`: Keep the compiled `numba` functions, so they aren't compiled again for every branch.
+    - `run_taudem_subprocess.py`: Removed `gagewatershed`.
+    - `bathymetric_adjustment.py`: Only reads the columns it needs from the AI-based bathymetry data to use less memory.
+    - `src_adjust_usgs_rating_trace.py`: Reads the USGS rating curves in chunks and only keeps the gages in the HUC to use less memory.
+
+### Removals
+- `src/delineate_hydros_and_produce_HAND.sh`: Replaced by `src/delineate_hydros_and_produce_HAND.py`.
+- `src/reachID_grid_to_vector_points.py`: No longer needed because `gage_watershed.py` uses the stream pixels directly.
+
+<br/>
+
 ## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
 
 This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 

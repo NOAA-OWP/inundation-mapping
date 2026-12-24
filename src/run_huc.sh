@@ -319,7 +319,7 @@ cp "${tempHucDataDir}/bridge_elev_diff_meters.tif" "${tempCurrentBranchDataDir}/
 export hucNumber current_branch_id tempCurrentBranchDataDir tempHucDataDir ndv xmin ymin xmax ymax ncols nrows
 
 ## PRODUCE BRANCH ZERO HAND
-"${srcDir}/delineate_hydros_and_produce_HAND.sh" "unit"
+python3 "${srcDir}/delineate_hydros_and_produce_HAND.py" "unit"
 
 ## CREATE USGS GAGES FILE
 ## Note: the usgs_gages.gpkg was renamed during copying into the unit folder

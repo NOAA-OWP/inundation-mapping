@@ -48,7 +48,6 @@ class build_stream_traversal_columns(object):
 
     def execute(self, streams, wbd8, hydro_id):
         try:
-            split_code = 1
             sOK = 'OK'
 
             # check for HydroID; Assign if it doesn't exist
@@ -56,9 +55,7 @@ class build_stream_traversal_columns(object):
                 print("Required field " + hydro_id + " does not exist in input. Generating..")
 
                 # Get stream midpoint
-                stream_midpoint = []
-                for i, lineString in enumerate(streams.geometry):
-                    stream_midpoint = stream_midpoint + [lineString.interpolate(0.5, normalized=True)]
+                stream_midpoint = [line.interpolate(0.5, normalized=True) for line in streams.geometry]
 
                 stream_md_gpd = gpd.GeoDataFrame(
                     {'geometry': stream_midpoint}, crs=streams.crs, geometry='geometry'
@@ -94,41 +91,26 @@ class build_stream_traversal_columns(object):
                 bOK = False
 
             if bOK is False:
-                # Add fields if not they do not exist.
-                if from_node not in streams.columns:
-                    streams[from_node] = ''
-
-                if to_node not in streams.columns:
-                    streams[to_node] = ''
-
                 streams = streams.sort_values(by=[hydro_id], ascending=True).copy()
 
-                xy_dict = {}
+                # Number the nodes in the order that the streams reach them
+                nodes = {}
+                from_nodes, to_nodes = [], []
                 bhasnullshape = False
-                for rows in streams[['geometry', from_node, to_node]].iterrows():
-                    if rows[1]['geometry']:
-                        # From Node
-                        firstx = round(rows[1]['geometry'].coords.xy[0][0], 7)
-                        firsty = round(rows[1]['geometry'].coords.xy[1][0], 7)
-                        from_key = '{},{}'.format(firstx, firsty)
-                        if from_key in xy_dict:
-                            streams.at[rows[0], from_node] = xy_dict[from_key]
-                        else:
-                            xy_dict[from_key] = len(xy_dict) + 1
-                            streams.at[rows[0], from_node] = xy_dict[from_key]
-
-                        # To Node
-                        lastx = round(rows[1]['geometry'].coords.xy[0][-1], 7)
-                        lasty = round(rows[1]['geometry'].coords.xy[1][-1], 7)
-                        to_key = '{},{}'.format(lastx, lasty)
-                        # if xy_dict.has_key(to_key):
-                        if to_key in xy_dict:
-                            streams.at[rows[0], to_node] = xy_dict[to_key]
-                        else:
-                            xy_dict[to_key] = len(xy_dict) + 1
-                            streams.at[rows[0], to_node] = xy_dict[to_key]
+                for lineString in streams.geometry:
+                    if lineString:
+                        x, y = lineString.coords.xy
+                        first_point = (round(x[0], 7), round(y[0], 7))
+                        last_point = (round(x[-1], 7), round(y[-1], 7))
+                        from_nodes.append(nodes.setdefault(first_point, len(nodes) + 1))
+                        to_nodes.append(nodes.setdefault(last_point, len(nodes) + 1))
                     else:
+                        from_nodes.append('')
+                        to_nodes.append('')
                         bhasnullshape = True
+
+                streams[from_node] = from_nodes
+                streams[to_node] = to_nodes
 
                 if bhasnullshape is True:
                     print("Some of the input features have a null shape.")
@@ -136,53 +118,12 @@ class build_stream_traversal_columns(object):
                 else:
                     print('Generated To/From Nodes')
 
-            # Create NextDownID field
-            if next_down_id not in streams.columns:
-                streams[next_down_id] = ''
+            # Create NextDownID field: the first stream that starts where this one ends, or -1 if there is none
+            first_stream = {}
+            for node, stream_id in zip(streams[from_node], streams[hydro_id]):
+                first_stream.setdefault(node, stream_id)
 
-            # Create dict to store from_node values for each HydroID
-            dnodes = dict()
-            lstHydroIDs = []
-            for row in streams[[from_node, hydro_id]].iterrows():
-                if (row[1][from_node] in dnodes) is False:
-                    lstHydroIDs = [row[1][hydro_id]]
-                    dnodes.setdefault(row[1][from_node], lstHydroIDs)
-                else:
-                    lstHydroIDs = dnodes[row[1][from_node]]
-                    lstHydroIDs.append(row[1][hydro_id])
-
-            # for each stream segment, search dict for HydroID downstream and
-            for urow in streams[[next_down_id, to_node, from_node, hydro_id]].iterrows():
-                tonodecol = urow[1][to_node]
-                nextdownIDcol = urow[1][next_down_id]
-                hydroIDcol = urow[1][hydro_id]
-                try:
-                    next_down_ids = dnodes[tonodecol]
-                except:
-                    next_down_ids = []
-                splits = len(next_down_ids)
-                if splits == 0:  # terminal segment
-                    nextdownIDcol = -1
-                elif splits == 1:
-                    nextdownIDcol = next_down_ids[0]
-                else:  # either muliple inflows or
-                    i = 0
-                    for nid in next_down_ids:
-                        # Set the split code in the NextDownID field.
-                        if split_code < 0:  # set terminal NextDownID field to -1; this should never happen.
-                            if i == 0:
-                                nextdownIDcol = split_code
-                        else:  # muliple inflows
-                            if i == 0:
-                                nextdownIDcol = nid
-                        i += 1
-                try:
-                    if next_down_ids:
-                        del next_down_ids
-                except:
-                    pass
-
-                streams.loc[streams[hydro_id] == hydroIDcol, [next_down_id]] = nextdownIDcol
+            streams[next_down_id] = [first_stream.get(node, -1) for node in streams[to_node]]
 
             tReturns = (sOK, streams)
 

@@ -26,7 +26,7 @@ def rel_dem(dem_fileName, pixel_watersheds_fileName, rem_fileName, thalweg_raste
     # The following creates a dictionary of the catchment ids (key) and
     # their elevation along the thalweg (value).
 
-    @njit
+    @njit(cache=True)
     def make_catchment_min_dict(flat_dem, catchment_min_dict, flat_catchments, thalweg_window):
         for i, cm in enumerate(flat_catchments):
             if thalweg_window[i] == 1:  # Only allow reference elevation to be within thalweg.
@@ -71,7 +71,7 @@ def rel_dem(dem_fileName, pixel_watersheds_fileName, rem_fileName, thalweg_raste
     # ------------------------------------------------------------------------------------------------------ #
 
     # --------------------------------- Produce relative elevation model ----------------------------------- #
-    @njit
+    @njit(cache=True)
     def calculate_rem(flat_dem, catchmentMinDict, flat_catchments, ndv):
         rem_window = np.zeros(len(flat_dem), dtype=np.float32)
         for i, cm in enumerate(flat_catchments):

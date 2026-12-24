@@ -202,11 +202,12 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
     log_text = f'Calculating AI-based bathymetry adjustment: {huc}\n'
     print(f'Calculating AI-based bathymetry adjustment: {huc}')
 
-    # Load AI-based bathymetry data
-    ml_bathy_data = pd.read_parquet(bathy_file_aibased, engine='pyarrow')
-    ml_bathy_data_df = ml_bathy_data[
-        ['hf_id', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter']
-    ]
+    # Load AI-based bathymetry data. The table is nationwide, so read only the columns used below.
+    ml_bathy_data_df = pd.read_parquet(
+        bathy_file_aibased,
+        engine='pyarrow',
+        columns=['hf_id', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter'],
+    )
     # ml_bathy_data_df = ml_bathy_data[
     #     ['COMID', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter']
     # ] # 'owp_inchan_channel_volume', 'owp_inchan_channel_bed_area', 'owp_y_inchan'

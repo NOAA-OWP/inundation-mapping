@@ -187,68 +187,6 @@ def run_streamnet(
         sys.exit(1)
 
 
-def run_gagewatershed(ncores, taudem_dir, p_path, gw_path, o_path, id_path):
-    """
-    Executes TauDEM gagewatershed, intercepting and filtering error streams.
-    Ignores benign GDAL AddBand() errors and throws an error if the process fails.
-
-    Args:
-        ncores: Number of MPI cores to use
-        taudem_dir: Path to TauDEM binaries
-        p_path: Input flow direction file path
-        gw_path: Output gage watershed file path
-        o_path: Output outlet/split points file path
-        id_path: Input ID file path
-    """
-
-    # Construct the command with MPI
-    cmd = [
-        "mpiexec",
-        "-n",
-        str(ncores),
-        f"{taudem_dir}/gagewatershed",
-        "-p",
-        p_path,
-        "-gw",
-        gw_path,
-        "-o",
-        o_path,
-        "-id",
-        id_path,
-    ]
-
-    try:
-        # We merge stderr into stdout (stderr=subprocess.STDOUT) to process both in one loop.
-        # bufsize=1 and universal_newlines=True (text=True) ensure line-buffered text output.
-        process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-        )
-
-        # Read the output line by line as it is generated
-        for line in process.stdout:
-
-            # Drop the specific GDAL ERROR 6 message entirely
-            if "ERROR 6:" in line and "Dataset does not support the AddBand() method." in line:
-                continue
-
-            # Print everything else normally (errors, standard output, etc.)
-            else:
-                # Use end="" because the line already has a newline character from the stream
-                print(line, end="")
-
-        # Wait for the process to fully complete and grab the exit code
-        process.wait()
-
-        # Enforce strict exit code checking. If it failed, raise an exception.
-        if process.returncode != 0:
-            raise RuntimeError(f"TauDEM gagewatershed failed with exit code {process.returncode}")
-
-    except Exception as e:
-        # Ensure the exception is printed to standard error for downstream catch
-        print(f"\nERROR: {e}", file=sys.stderr)
-        sys.exit(1)
-
-
 def run_catchhydrogeo(taudem_dir, hand_path, catch_path, catchlist_path, slp_path, h_path, table_path):
     """
     Executes TauDEM catchhydrogeo, intercepting and filtering error streams.
@@ -319,7 +257,7 @@ def main():
     Parses command-line arguments and routes to the appropriate TauDEM function.
     """
     parser = argparse.ArgumentParser(
-        description="Run TauDEM tools (d8flowdir, flowdircond, streamnet, gagewatershed, or catchhydrogeo)"
+        description="Run TauDEM tools (d8flowdir, flowdircond, streamnet, or catchhydrogeo)"
     )
 
     # Create subparsers for different TauDEM commands
@@ -367,19 +305,6 @@ def main():
         "-net", "--net_path", type=str, required=True, help="Output reaches shapefile path"
     )
 
-    # gagewatershed subcommand
-    gw_parser = subparsers.add_parser("gagewatershed", help="Run TauDEM gagewatershed")
-    gw_parser.add_argument("-n", "--ncores", type=int, required=True, help="Number of MPI cores to use")
-    gw_parser.add_argument("-t", "--taudem_dir", type=str, required=True, help="Path to TauDEM binaries")
-    gw_parser.add_argument("-p", "--p_path", type=str, required=True, help="Input flow direction file path")
-    gw_parser.add_argument(
-        "-gw", "--gw_path", type=str, required=True, help="Output gage watershed file path"
-    )
-    gw_parser.add_argument(
-        "-o", "--o_path", type=str, required=True, help="Output outlet/split points file path"
-    )
-    gw_parser.add_argument("-id", "--id_path", type=str, required=True, help="Input ID file path")
-
     # catchhydrogeo subcommand
     ch_parser = subparsers.add_parser("catchhydrogeo", help="Run TauDEM catchhydrogeo")
     ch_parser.add_argument("-t", "--taudem_dir", type=str, required=True, help="Path to TauDEM binaries")
@@ -413,8 +338,6 @@ def main():
             args.w_path,
             args.net_path,
         )
-    elif args.command == "gagewatershed":
-        run_gagewatershed(args.ncores, args.taudem_dir, args.p_path, args.gw_path, args.o_path, args.id_path)
     elif args.command == "catchhydrogeo":
         run_catchhydrogeo(
             args.taudem_dir,
