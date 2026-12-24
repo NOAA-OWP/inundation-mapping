@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## v4.10.x.x - 2026-12-23 - [PR#xxxx](https://github.com/NOAA-OWP/inundation-mapping/pull/xxxx)
+## v4.10.x.x - 2026-12-23 - [PR#1988](https://github.com/NOAA-OWP/inundation-mapping/pull/1988)
 
 Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. It runs the same steps in the same order and calls the same functions, but in one Python process instead of starting Python for every step. Steps that took minutes for large HUCs (splitting the streams and finding the area that drains to each reach and pixel) are also much faster. The outputs match `dev`.
 
