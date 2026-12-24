@@ -3,7 +3,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ## v4.10.x.x - 2026-12-23 - [PR#xxxx](https://github.com/NOAA-OWP/inundation-mapping/pull/xxxx)
 
-Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. All of the steps for a branch now run in one process and pass data in memory where possible instead of writing and reading files between steps. The outputs match `dev`, and `fim_pipeline.sh` ran 7 to 19% faster on the three HUCs that were timed. TauDEM and WhiteboxTools still run as separate programs.
+Replaces `delineate_hydros_and_produce_HAND.sh` with a Python script. All of the steps for a branch now run in one process and pass data in memory where possible instead of writing and reading files between steps. The outputs match `dev`, and `fim_pipeline.sh` took 13 to 39% less time on the six HUCs that were timed. TauDEM and WhiteboxTools still run as separate programs.
 
 ### Additions
 - `src/`
