@@ -1,28 +1,47 @@
 #!/usr/bin/env python3
-"""
-accumulate_headwaters.py
-------------------------
-Calculates D8 flow accumulation and stream masks using pyflwdir in RAM.
-Translates TauDEM flow direction codes to standard D8 bitmasks before calling accuflux().
-"""
+
+import argparse
+import os
 
 import numpy as np
 import pyflwdir
-from osgeo import gdal
+import rasterio as rio
 
 
-def accumulate_headwaters_in_memory(
-    flow_dir_ds: gdal.Dataset, headwaters_ds: gdal.Dataset = None, threshold: float = 1.0
-) -> tuple[gdal.Dataset, gdal.Dataset]:
-    """Computes flow accumulation and stream binary rasters in RAM matching original pyflwdir logic."""
-    fdir_band = flow_dir_ds.GetRasterBand(1)
-    data = fdir_band.ReadAsArray()
-    nodata = fdir_band.GetNoDataValue()
-    if nodata is None:
-        nodata = -9999
+def accumulate_flow(
+    flow_direction_filename,
+    headwaters_filename,
+    flow_accumulation_filename,
+    stream_pixel_filename,
+    flow_accumulation_threshold,
+):
+    """
+    Accumulate headwaters along the flow direction and threshold accumulations to produce stream pixels.
 
-    # Translate TauDEM flow direction values (1..8) to pyflwdir D8 bitmasks
-    temp = np.zeros_like(data, dtype=np.uint8)
+    Parameters
+    ----------
+    flow_direction_filename : str
+        Flow direction filename
+    headwaters_filename : str
+        Headwaters filename
+    flow_accumulation_filename : str
+        Flow accumulation filename
+    stream_pixel_filename : str
+        Stream pixel filename
+    flow_accumulation_threshold : str
+    """
+
+    assert os.path.isfile(flow_direction_filename), 'Flow direction raster does not exist.'
+
+    # Read the flow direction raster
+    with rio.open(flow_direction_filename) as src:
+        data = src.read(1)
+        nodata = src.nodata
+        profile = src.profile
+
+    # Convert the TauDEM flow direction raster to a pyflwdir flow direction array
+    temp = data.copy()
+
     temp[data == 1] = 1
     temp[data == 2] = 128
     temp[data == 3] = 64
@@ -33,50 +52,57 @@ def accumulate_headwaters_in_memory(
     temp[data == 8] = 2
     temp[data == nodata] = 247
 
-    flw = pyflwdir.from_array(temp, ftype="d8")
+    del data
+
+    temp = temp.astype(np.uint8)
+
+    flw = pyflwdir.from_array(temp, ftype='d8')
+
     del temp
 
-    # Extract headwaters grid or default to unit inputs
-    if headwaters_ds is not None:
-        hw_band = headwaters_ds.GetRasterBand(1)
-        headwaters = hw_band.ReadAsArray()
-        hw_nodata = hw_band.GetNoDataValue()
-    else:
-        headwaters = np.ones_like(data, dtype=np.int32)
-        hw_nodata = nodata
+    # Read the flow direction raster
+    with rio.open(headwaters_filename) as src:
+        headwaters = src.read(1)
+        nodata = src.nodata
 
-    # Compute accumulation using accuflux upwards
-    flowaccum = flw.accuflux(headwaters, nodata=hw_nodata, direction="up")
+    flowaccum = flw.accuflux(headwaters, nodata=nodata, direction='up')
+
     del flw
 
-    # Create stream raster matching original logic
-    thresh_val = float(threshold)
-    stream = np.where(flowaccum > 0, thresh_val, 0).astype(flowaccum.dtype)
+    stream = np.where(flowaccum > 0, flow_accumulation_threshold, 0)
 
-    # Build GDAL Memory Datasets
-    driver = gdal.GetDriverByName("MEM")
-    geo_transform = flow_dir_ds.GetGeoTransform()
-    proj = flow_dir_ds.GetProjectionRef()
-    cols, rows = flow_dir_ds.RasterXSize, flow_dir_ds.RasterYSize
-
-    # Flow Accumulation Dataset
-    ds_accum = driver.Create("", cols, rows, 1, gdal.GDT_Float32)
-    ds_accum.SetGeoTransform(geo_transform)
-    ds_accum.SetProjection(proj)
-    b_accum = ds_accum.GetRasterBand(1)
-    if nodata is not None:
-        b_accum.SetNoDataValue(float(nodata))
-    b_accum.WriteArray(flowaccum.astype(np.float32))
-
-    # Stream Pixels Dataset
-    ds_streams = driver.Create("", cols, rows, 1, gdal.GDT_Float32)
-    ds_streams.SetGeoTransform(geo_transform)
-    ds_streams.SetProjection(proj)
-    b_streams = ds_streams.GetRasterBand(1)
-    if nodata is not None:
-        b_streams.SetNoDataValue(float(nodata))
-    b_streams.WriteArray(stream.astype(np.float32))
+    # Write the flow accumulation raster
+    profile.update(dtype=flowaccum.dtype)
+    with (
+        rio.open(flow_accumulation_filename, 'w', **profile) as dst,
+        rio.open(stream_pixel_filename, 'w', **profile) as dst2,
+    ):
+        dst.write(flowaccum, 1)
+        dst2.write(stream, 1)
 
     del flowaccum, stream
 
-    return ds_accum, ds_streams
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        '-fd', '--flow-direction-filename', help='Flow direction filename', required=True, type=str
+    )
+    parser.add_argument('-wg', '--headwaters-filename', help='Headwaters filename', required=True, type=str)
+    parser.add_argument(
+        '-fa', '--flow-accumulation-filename', help='Flow accumulation filename', required=True, type=str
+    )
+    parser.add_argument(
+        '-stream', '--stream-pixel-filename', help='Stream pixel filename', required=True, type=str
+    )
+    parser.add_argument(
+        '-thresh',
+        '--flow-accumulation-threshold',
+        help='Flow accumulation threshold',
+        required=True,
+        type=float,
+    )
+
+    args = parser.parse_args()
+
+    accumulate_flow(**vars(args))

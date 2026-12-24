@@ -159,15 +159,7 @@ python3 "${srcDir}/utils/rasterize_parquet.py" "${args[@]}"
 ## PRODUCE THE REM AND OTHER HAND FILE OUTPUTS ##
 export hucNumber current_branch_id tempCurrentBranchDataDir tempHucDataDir ndv xmin ymin xmax ymax ncols nrows
 
-echo "--> Executing delineate_hydros_and_produce_HAND.py for Branch ${current_branch_id} ($hucNumber)"
-python3 ${srcDir}/delineate_hydros_and_produce_HAND.py \
-    -l "branch" \
-    -u "${hucNumber}" \
-    -d "${tempHucDataDir}" \
-    -b $tempCurrentBranchDataDir \
-    -cb $current_branch_id \
-    -b0 $branch_zero_id \
-    -n $ndv
+python3 "${srcDir}/delineate_hydros_and_produce_HAND.py" "branch"
 
 ## USGS CROSSWALK ##
 if [[ -f "${tempHucDataDir}/usgs_subset_gages.gpkg" ]]; then

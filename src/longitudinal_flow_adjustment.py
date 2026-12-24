@@ -599,17 +599,13 @@ def filter_longitudinal_discharge_jitters(huc_dir, huc, stage_interval):
             discharge_longitudinal = src_df2['Discharge (m3s-1)']
             src_df['Discharge (m3s-1)_longitudinalAdjusted'] = discharge_longitudinal
 
-            # Replace strict > 0 with an explicit numerical tolerance threshold
-            TOLERANCE = 1e-4  # 0.0001 m^3/s
-
             src_df['Longitudinal_adjustment_applied'] = False
             if 'Discharge (m3s-1)_thalwegAdjusted' in src_df.columns:
                 long_col = abs(
                     src_df['Discharge (m3s-1)_thalwegAdjusted']
                     - src_df['Discharge (m3s-1)_longitudinalAdjusted']
                 )
-                # Require a meaningful physical difference before marking as applied
-                cond_thalweg_rows = long_col > TOLERANCE
+                cond_thalweg_rows = long_col > 0
                 src_df.loc[cond_thalweg_rows, 'Longitudinal_adjustment_applied'] = True
             else:
                 print(

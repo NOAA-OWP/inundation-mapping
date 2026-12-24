@@ -8,8 +8,6 @@ from os.path import join
 import geopandas as gpd
 import rasterio
 
-from src.utils.spatial import sjoin
-
 
 gpd.options.io_engine = "pyogrio"
 
@@ -94,7 +92,7 @@ class GageCrosswalk(object):
         input_catchments = gpd.read_parquet(input_catchment_filename)
         input_catchments['HydroID'] = input_catchments['HydroID'].astype(int)
         input_catchments.to_crs(huc_CRS, inplace=True)
-        self.gages = sjoin(self.gages, input_catchments[['HydroID', 'LakeID', 'geometry']], how='inner')
+        self.gages = gpd.sjoin(self.gages, input_catchments[['HydroID', 'LakeID', 'geometry']], how='inner')
 
     def snap_to_dem_derived_flows(self, input_flows_filename):
         '''

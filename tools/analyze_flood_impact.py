@@ -10,7 +10,6 @@ import rasterio
 from rasterio import features as riofeatures
 
 from src.utils.io import write_geodataframe
-from src.utils.spatial import sjoin
 
 
 def analyze_flood_impact(
@@ -191,7 +190,7 @@ def impacted(features_gpkg, inundation_tif):
     """
     # Find intersecting features with inundation
     impacted_features = gpd.GeoDataFrame(
-        sjoin(features_gpkg, inundation_tif, how='inner', predicate='intersects'), crs=inundation_tif.crs
+        gpd.sjoin(features_gpkg, inundation_tif, how='inner', predicate='intersects'), crs=inundation_tif.crs
     )
 
     impacted_features['isImpacted'] = True

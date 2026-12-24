@@ -11,11 +11,9 @@ demDerived_reaches_{}.dbf
 demDerived_reaches_{}.prj
 demDerived_reaches_{}.shp
 demDerived_reaches_{}.shx
-demDerived_reaches_split_{}.gpkg
 demDerived_reaches_split_{}.parquet
 demDerived_reaches_split_filtered_{}.parquet
 # demDerived_reaches_split_filtered_addedAttributes_crosswalked_{}.parquet
-demDerived_reaches_split_points_{}.gpkg
 demDerived_reaches_split_points_{}.shp
 demDerived_streamPixels_{}.tif
 demDerived_streamPixels_ids_{}.tif
@@ -35,7 +33,6 @@ flows_grid_boolean_{}.tif
 flows_grid_boolean_euclidean_distance_{}.tif
 gw_catchments_pixels_{}.parquet
 gw_catchments_pixels_{}.tif
-gw_catchments_reaches_{}.gpkg
 gw_catchments_reaches_{}.parquet
 gw_catchments_reaches_{}.tif
 gw_catchments_reaches_filtered_addedAttributes_{}.parquet
