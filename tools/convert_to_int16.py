@@ -9,7 +9,7 @@ import numpy as np
 import rioxarray as rxr
 import xarray as xr
 
-from utils.fim_enums import FIM_exit_codes
+from src.utils.fim_enums import FIM_exit_codes
 
 
 def convert_to_int16(branch_dir: str):

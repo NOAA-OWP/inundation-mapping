@@ -4,14 +4,13 @@ import glob
 import inspect
 import logging
 import os
-
 # import pathlib
-# import re
+import re
 import shutil
-
 # import sys
 import threading
 import traceback
+
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -923,42 +922,31 @@ def search_concat_huc_csvs(directory_path, pattern, is_recursive=True):
     return csv_df_list
 
 # -----------------------------------------------------------
-def get_valid_branch_ids(huc_folder, include_path=False):
+def get_valid_branch_ids(huc_folder):
     """
-    This search for exactly the branch folders and files named hydroTable_(branch_id).csv
-    and not temp or test files like hydroTable_(branch_id)_pre_calib.csv.
-    Which is why it does not use glob.
+    This search for exactly the branch folders and files named successful.txt
 
-    Hydrotables will only exist if the branch was fully processed sucessfully.
+    That files will only exist if the branch was fully processed sucessfully.
 
     Args:
-    - huc_folder:  ie) /outputs/hand_4_1_1_1/12090301
-    - include_path: T / F:
-        If True: The return list will be /outputs/hand_4_1_1_1/12090301/branches/1045000019
-        If False: The return list will be just the branch folder name: ie: 1045000019
+    - huc_folder:  ie) /fim_temp/hand_4_1_1_1/12090301
 
     Returns: Simple list of branch_ids, based on branch folder name, including branch 0
     """
 
-    # Yes.. I could have used glob with a wildcard and 8 numerics regex style
+    huc_folder = Path(huc_folder)
+    target_filename = "successful.txt"
 
-    valid_branches = []
-    branch_folders = [p.name for p in (huc_folder.glob("branches/*")) if p.is_dir()]
-    for branch_id in sorted(branch_folders):
-        # Does it have an exactly file name of hydroTable_(branch_id).csv
-        # and not a temp file such as hydroTable_(branch_id)_pre_calib.csv
-        branch_path = os.path.join(huc_folder, "branches", branch_id)
-        ht_file_name = os.path.join(branch_path, f"hydroTable_{branch_id}.csv")
-        if os.path.exists(ht_file_name):
-            if not include_path:
-                valid_branches.append(branch_id)
-            else:
-                valid_branches.append(branch_path)
+    valid_branches = sorted({
+        file_path.parent.name
+        for file_path in huc_folder.rglob(target_filename)
+        if "branches" in file_path.parent.parts    
+    })
 
     return valid_branches
 
 # -----------------------------------------------------------
-def get_valid_branch_ht_paths(huc_folder):
+def get_valid_branch_ht_paths_per_huc(huc_folder):
     """
     Gets a list of full paths for valid hydrotables for a given huc.
     Each branch is checked that it has a file named hydroTable_(branch_id).csv
@@ -970,9 +958,12 @@ def get_valid_branch_ht_paths(huc_folder):
     ie) /outputs/hand_4_1_1_1/12090301/branches/1045000019/hydroTable_1045000019.csv
 
     """
-    huc_branches_dir = os.path.join(huc_folder, "branches")
+
+    # get_valid_branch_ids gets just the branch folder names (branch_ids) that have a hydrotable in it.
+    # Now we put it back together to make a full path.
+    # get_valid_branch_ids is used in other places that did not want a path.
     valid_branch_ids = get_valid_branch_ids(huc_folder)
-    ht_branch_files = [os.path.join(huc_branches_dir, branch_id, f"hydroTable_{branch_id}.csv")
+    ht_branch_files = [os.path.join(huc_folder, "branches", branch_id, f"hydroTable_{branch_id}.csv")
                         for branch_id in valid_branch_ids]
     
     return ht_branch_files

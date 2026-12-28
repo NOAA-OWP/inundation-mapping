@@ -34,21 +34,20 @@ def generate_branch_list_csv(huc_id, output_branch_csv):
     if (len(huc_id) != 8) or (not huc_id.isnumeric()):
         raise ValueError("The huc_id does not appear to be an eight digit number")
 
-    # figure out the huc folder pathing
     huc_folder = pathlib.Path(os.path.dirname(output_branch_csv))
     valid_branch_ids = get_valid_branch_ids(huc_folder)
-
+    print(f"There are {len(valid_branch_ids)} successful branches.")
+    
+    if len(valid_branch_ids) == 0:
+        return
+    
     df_branches = pd.DataFrame({
         'huc': str(huc_id),
         'branch_id': valid_branch_ids
     })
 
-    print(f"There are {len(valid_branch_ids)} successful branches."
-          f" List saved at {output_branch_csv}", flush=True)
-
-    # Save the csv even if it is empty
     df_branches.to_csv(output_branch_csv, index=False, header=False)
-
+    print(f" List saved at {output_branch_csv}", flush=True)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Create branch list')

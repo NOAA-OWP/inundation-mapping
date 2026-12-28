@@ -134,15 +134,110 @@ def update_rating_curve(
             dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object}
         )
 
-        from datetime import datetime, timezone
-        file_dt_string = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
-        temp_name = htable_path.replace(".csv", f"{source_tag}_t1_{file_dt_string}.csv")
-        df_htable.to_csv(temp_name)
-        print(f"saving {temp_name}")
+        # from datetime import datetime, timezone
+        # file_dt_string = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+        # temp_name = htable_path.replace(".csv", f"_{source_tag}_t1_{file_dt_string}.csv")
+        # df_htable.to_csv(temp_name)
+        # print(f"saving {temp_name}")
+
+
+        # temp_df_nvalues_name = htable_path.replace(".csv", f"_{source_tag}_df_nvalues_{file_dt_string}.csv")
+        # df_nvalues.to_csv(temp_df_nvalues_name)
+        # print(f"saving {temp_df_nvalues_name}")
 
         
-        
         df_prev_adj = pd.DataFrame()  # initialize empty df for populating/checking later
+
+        # Map new column names to their values or functions
+        # When we assign them shortly, they will only add these columns if they do not exist
+        # Likely will all already exist from add_crosswalk.
+#         new_cols = {
+#             'precalb_discharge_cms' : pd.NA,
+#             'calb_applied' : False,
+#             'last_updated' : pd.NA,
+#             'submitter' : pd.NA,
+#             'obs_source' : pd.NA,
+#             'calb_coef_usgs' : pd.NA,
+#             'calb_coef_spatial' : pd.NA,
+#             'calb_coef_final' : pd.NA,
+#         }        
+#         missing_cols = {k: v for k, v in new_cols.items() if k not in df_htable.columns}
+#         df_htable = df_htable.assign(**missing_cols)
+        
+#         # Returns True if at least one cell has a real value; False if all are null or empty
+#         any_nulls_or_empty = df_htable['precalb_discharge_cms'].notna().any()
+#         # any_empty_strings = df_htable['precalb_discharge_cms'].astype(str).str != ''
+#         # precalb_discharge_cms_has_a_value = df_htable['precalb_discharge_cms'].notna() & (
+#         #                                    df_htable['precalb_discharge_cms'].astype(str).str != '')
+#         # precalb_discharge_cms_has_a_value = any_nulls | any_empty_strings
+
+#         # If precalb_discharge_cms_has_a_value has any nulls / empty, then copy discharge_cms
+#         # to precalb_discharge_cms, else copy 
+#         # if not precalb_discharge_cms_has_a_value:
+#         #if not any_nulls_or_empty:
+        
+
+# # df_htable['precalb_discharge_cms'].isnull().values.any()
+# # This Python code (using the pandas library) checks if there is at least one missing value in the 'precalb_discharge_cms' column of the df_htable DataFrame.
+# #  It returns either True (there is at least one missing value) or False (there are no missing values).
+
+#         # If all rows in precalb_discharge_cms are not null
+#         # overwrite it from discharge_cms
+#         # if not df_htable['precalb_discharge_cms'].notna().any():
+#         if df_htable["precalb_discharge_cms"].isna().any():
+#             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+#         # else:
+#         #     df_htable['precalb_discharge_cms'] = pd.NA
+
+#         # Checks for NaN/None OR empty strings/spaces
+#         if (df_htable['precalb_discharge_cms'].isna() | (
+#             df_htable['precalb_discharge_cms'].astype(str).str.strip() == '')).any():
+#             # If any nulls or empty strings, copy discharge_cms back to 
+#             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+
+
+#         # # Returns False (all values are missing)
+#         # has_real_value_A = df["A"].notnull().any()
+
+#         # # Returns True (at least one valid value exists)
+#         # has_real_value_B = df["B"].notnull().any()
+
+#         # Original  (if any null are found, then copy discharge to precal)
+#         # if (
+#         #     df_htable['precalb_discharge_cms'].isnull().values.any()
+#         # ):  # check if there are not valid values in the column (True = no previous calibration outputs)
+#         #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+
+
+
+#         # -------------
+#         # This block overwrites the entire 'precalb_discharge_cms' column with the values from 'discharge_cms'
+#         # if even a single value in 'precalb_discharge_cms' is missing (NaN or None)
+#         # or any single value is empty.
+#         # precol_col = df_htable['precalb_discharge_cms']
+#         # if (precol_col.isna() | (precol_col.astype(str).str.strip() == '')).any():
+#         #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].copy()
+#         # else.. if precalb_discharge_cms has at least one real value, leave it alone
+
+
+#         # This is the same thing as saying.. if all rows in precalb_discharge_cms have a value.
+#         # otherwise reset precalb_discharge_cms to empty (or drop it)
+#         # If all recs in precalb_discharge_cms have values, copy it back to discharge_cms
+#         # Then reset precalb_discharge_cms to nulls for the next time we need to play with
+#         # the hydrotable
+#         precol_col = df_htable['precalb_discharge_cms']
+#         if (precol_col.notna() & (precol_col.astype(str).str.strip() != '')).all():
+#             df_htable['discharge_cms'] = precol_col.copy()
+#         # Drop the precalb_discharge_cms as we do not need it anymore for now
+#         df_htable = df_htable.drop(['precalb_discharge_cms'], axis=1,errors='ignore')
+
+
+#         # If it has at least one rec with a row that has a real value (not empty or null)
+#         coef_final_col = df_htable['calb_coef_final']        
+#         calb_coef_final_has_a_value = (
+#             coef_final_col.notna() & (~coef_final_col.astype(str).str.strip().isin(['', 'nan', 'None', 'NaN']))
+#         ).any()
+
         if 'precalb_discharge_cms' not in df_htable.columns:  # need this column to exist before continuing
             df_htable['calb_applied'] = False
             df_htable['last_updated'] = pd.NA
@@ -152,23 +247,20 @@ def update_rating_curve(
             df_htable['calb_coef_usgs'] = pd.NA
             df_htable['calb_coef_spatial'] = pd.NA
             df_htable['calb_coef_final'] = pd.NA
-        else:  # creates or updates it
+        if (
+            df_htable['precalb_discharge_cms'].isnull().values.any()
+        ):  # check if there are not valid values in the column (True = no previous calibration outputs)
             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
-            
-        # if (
-        #     df_htable['precalb_discharge_cms'].isnull().values.any()
-        # ):  # check if there are not valid values in the column (True = no previous calibration outputs)
-        #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
-
-            print("inside if isnull.values.any")
 
         ## The section below allows for previous calibration modifications (i.e. usgs rating calbs) to be
         #  available in the final calibration outputs
         # Check if the merge_prev_adj setting is True and there are valid 'calb_coef_final' values from previous
         # calibration outputs
         if merge_prev_adj and not df_htable['calb_coef_final'].isnull().all():
+        # if merge_prev_adj and not calb_coef_final_has_a_value:
+
             # Create a subset of hydrotable with previous adjusted SRC attributes
-            print("inside if merge_prev_adj")
+            # print("inside if merge_prev_adj")
             df_prev_adj_htable = df_htable.copy()[
                 ['HydroID', 'submitter', 'last_updated', 'obs_source', 'calb_coef_final']
             ]
@@ -194,8 +286,14 @@ def update_rating_curve(
                 + 'retaining previous calb attributes for blending...'
             )
 
-        # Delete previous adj columns to prevent duplicate variable issues
-        # (if src_roughness_optimization.py was previously applied)
+        # Dec 2026: in prev code, if precalb_discharge_cms had any values, keep them
+        #   but if they were all null/empty, copy discharge_cms over to precalb_
+        #   The nothing was done to either discharge_cms or precalb_discharge_cms before
+        #   discharge_cms was dropped and precalb_discharge_cms was renamed to discharge_cms.
+
+        #  Now.. we still leave precalb_discharge_cms alone if it has any values, but
+        #  we also leave discharge_cms, and at the end, we just leave precalb_discharge_cms
+        #  as full of nulls / empty and do not lose the column.
         df_htable = df_htable.drop(
             [
                 'discharge_cms',
@@ -210,11 +308,18 @@ def update_rating_curve(
             errors='ignore',
         )
         df_htable = df_htable.rename(columns={'precalb_discharge_cms': 'discharge_cms'})
+        # df_htable = df_htable.rename(columns={'precalb_discharge_cms': 'discharge_cms'})
+
+        # print("df_nvalues 2 is  ....")
+        # print(df_nvalues.info())
+        # print(f"len is df_nvalues 2 is {len(df_nvalues)}")
+
+        # If at least one df_nvalues has a matching hydroid, this will become true
+        has_hydroid_in_htable = False
 
         ## loop through the user provided point data --> stage/flow dataframe row by row
         for index, row in df_nvalues.iterrows():
             if row.hydroid not in df_htable['HydroID'].values:
-                # TODO: Nov 2026: Shouldn't this be an error that stops downstream processing?
                 msg = (
                     'WARNING: HydroID for calb point was not found in the hydrotable (check hydrotable) for HUC: '
                     + str(huc)
@@ -229,7 +334,6 @@ def update_rating_curve(
                 # filter htable for entries with matching hydroid and ignore stage 0
                 # (first possible stage match at 1ft)
                 df_htable_hydroid = df_htable[(df_htable.HydroID == row.hydroid) & (df_htable.stage > 0)]
-                # TODO: Nov 2026: Should this stop downstream code processing if empty?
                 if df_htable_hydroid.empty:
                     msg = (
                         'WARNING: df_htable_hydroid is empty but expected data: '
@@ -239,7 +343,7 @@ def update_rating_curve(
                         + ' hydroid: '
                         + str(row.hydroid)
                     )
-                    print(msg)
+                    # print(msg)
                     log_text.append(msg)
 
                 find_src_stage = df_htable_hydroid.loc[
@@ -255,17 +359,13 @@ def update_rating_curve(
                 df_nvalues.loc[index, 'channel_n'] = find_src_stage.channel_n
                 df_nvalues.loc[index, 'overbank_n'] = find_src_stage.overbank_n
                 df_nvalues.loc[index, 'discharge_cms'] = find_src_stage.discharge_cms
+                has_hydroid_in_htable = True
 
-        if 'discharge_cms' not in df_nvalues:
-            msg = (
-                'ERROR: "discharge_cms" column does not exist in df_nvalues df: '
-                + str(huc)
-                + '  branch id: '
-                + str(branch_id)
-            )
-            print(msg)
+        if not has_hydroid_in_htable:
+            msg = f"Warning: There are no matching hydroids in the df_nvalues for {source_tag}"
+            f" for BranchID {branch_id}"
             log_text.append(msg)
-            in_error = True  # Stop downstream code processing
+            in_error = False  # Do not stop downstream code processing
             return log_text, in_error
 
         ## Calculate calibration coefficient
@@ -586,6 +686,11 @@ def update_rating_curve(
             ## Export a new hydroTable.csv and overwrite the previous version
             out_htable = os.path.join(fim_directory, 'hydroTable_' + branch_id + '.csv')
             df_htable.to_csv(out_htable, index=False)
+
+            # file_dt_string = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+            # temp_name = out_htable.replace(".csv", f"_{source_tag}_t2_{file_dt_string}.csv")
+            # df_htable.to_csv(temp_name)
+            # print(f"saving {temp_name}")
 
         else:
             msg = (

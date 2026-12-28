@@ -117,8 +117,6 @@ exit_and_copy() {
     echo "============================================================================================="
     echo ""
     echo "***** Starting copying folder temp directory: $tempHucDataDir to output directory: ${outputHucDataDir}"
-    msg_complete="HUC processing complete (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
-    l_echo $msg_complete "${hucLogFile}"
     # cp -r --no-preserve=ownership "${tempHucDataDir}/" "${outputHucDataDir}/"
     # sync
     # cp -r "${tempHucDataDir}/" "${outputHucDataDir}/"

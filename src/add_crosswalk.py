@@ -5,6 +5,8 @@ import json
 import os
 import sys
 
+from pathlib import Path
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -409,6 +411,8 @@ def add_crosswalk(
             'feature_id',
             'NextDownID',
             'order_',
+            'Stage',
+            'Discharge (m3s-1)',
             'Number of Cells',
             'SurfaceArea (m2)',
             'BedArea (m2)',
@@ -424,8 +428,6 @@ def add_crosswalk(
             'SLOPE_RISE_RUN',
             'SLOPE',
             'ManningN',
-            'Stage',
-            'Discharge (m3s-1)',
         ],
     ]
     output_hydro_table = output_hydro_table.rename(
@@ -519,10 +521,15 @@ def add_crosswalk(
     output_crosswalk.to_csv(output_crosswalk_fileName, index=False)
     output_hydro_table.to_csv(output_hydro_table_fileName, index=False)
 
-    # Temp test (dec 2026)
-    # as some downstream tools edit this file, lets keep a copy as it was raw for a quick test
-    orig_output_hydro_table_fileName = output_hydro_table_fileName.replace(".csv", "_orig.csv")
-    output_hydro_table.to_csv(orig_output_hydro_table_fileName, index=False)
+    # Safety tool
+    # This is the first time the hydrotable is created for branches.
+    # As some downstream tools edit this file, lets keep a copy as it was first created.
+    # We pull out the file name up to the first underscore, which is likely the word hydrotable.
+    # I want to put the word initial_  in front of it as there are some queries around the system
+    # that look for Hydrotable_*.csv  (or similar) and we do not want this file included or edit later.
+    file_name_prefix = Path(output_hydro_table_fileName).stem.split("_", 1)[0]
+    crosswalk_htable_filename = output_hydro_table_fileName.replace(file_name_prefix, f"initial_{file_name_prefix}")
+    output_hydro_table.to_csv(crosswalk_htable_filename, index=False)
 
     with open(output_src_json_fileName, 'w') as f:
         json.dump(output_src_json, f, sort_keys=True, indent=2)

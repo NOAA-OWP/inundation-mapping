@@ -69,27 +69,32 @@ usage()
     exit
 }
 
-
 # print usage if agrument is '-h' or '--help'
 if [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
     usage
 fi
 
-echo
-echo "======================= Start of fim_pipeline.sh ========================="
-echo "---- Started: `date -u`"
-
 ## LOAD AND VALIDATE INCOMING ARGUMENTS
 source ${srcDir}/bash_functions.env
+pipeline_start_time=$(date +"%Y-%m-%d_%H-%M-%S")
+pipeline_duration_start_time=`date +%s`
+
+echo
+echo "======================= Start of fim_pipeline.sh ========================="
+
+# Parse out the incoming arguments to pre-processing
 . $projectDir/fim_pre_processing.sh "$@"
 
+### runName and outputDestDir are created via export in fim_pre_processing.sh
+pipe_log_file_name=$outputDestDir/logs/fim_pipeline.log
 process_wb_file=$projectDir/fim_process_huc.sh
 
-pipeline_start_time=`date +%s`
+l_echo "---- Started: ${pipeline_start_time}" $pipe_log_file_name
+echo 
 
 # PROCESS THE UNITS (And branches)
 # Why an if and else? .. watch the number of colons.
-echo "---- Unit (HUC) processing is started"
+l_echo  "---- Unit (HUC) processing is started" $pipe_log_file_name
 
 # By having " || true " on the end of the command, if one branch fails, the rest will continue
 if [ -f "$hucList" ]; then
@@ -108,10 +113,10 @@ fi
 
 wait
 sync
-echo "---- Unit (HUC) processing is complete"
-date -u
-Calc_Duration "Duration : " $pipeline_start_time ""
-echo "---------------------------------------------------"
+l_echo "---- Unit (HUC) processing is complete" $pipe_log_file_name
+l_echo "----  `date -u`" $pipe_log_file_name
+Calc_Duration "HUC Duration : " $pipeline_duration_start_time $pipe_log_file_name
+l_echo  "---------------------------------------------------" $pipe_log_file_name
 
 ## POST PROCESSING
 # Pipe into post processing
@@ -119,10 +124,14 @@ ${projectDir}/fim_post_processing.sh -n $runName
 
 echo
 
-echo "======================== End of fim_pipeline for $runName =========="
-date -u
-Calc_Duration "Total Duration is ... " $pipeline_start_time ""
-echo
+# echo "======================== End of fim_pipeline for $runName =========="
+# date -u
+# Calc_Duration "Total Duration is ... " $pipeline_start_time "
+# echo
 
+l_echo "======================== End of fim_pipeline for $runName ==========" $pipe_log_file_name
+l_echo "---- Ended: `date -u`" $pipe_log_file_name
+Calc_Duration "Fim Pipeline Duration is ... " $pipeline_duration_start_time $pipe_log_file_name
+echo
 # Exit the script
 exit 0

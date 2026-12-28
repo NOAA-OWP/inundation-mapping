@@ -6,7 +6,9 @@ import logging
 import os
 import sys
 import traceback
+
 from multiprocessing import get_context
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
@@ -347,33 +349,41 @@ def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
 
     print('This may take a few minutes...')
 
-    downstream_theshold = sv.DOWNSTREAM_THRESHOLD
-    if ds_thresh_override != downstream_theshold:
-        msg = (
-            'WARNING!! - Using a downstream distance threshold value ('
-            + str(float(ds_thresh_override))
-            + 'km) different than the default ('
-            + str(downstream_theshold)
-            + 'km) - interpret results accordingly'
-        )
-        logging.warning(msg)
-        downstream_theshold = float(ds_thresh_override)
+    try:
+        downstream_theshold = sv.DOWNSTREAM_THRESHOLD
+        if ds_thresh_override != downstream_theshold:
+            msg = (
+                'WARNING!! - Using a downstream distance threshold value ('
+                + str(float(ds_thresh_override))
+                + 'km) different than the default ('
+                + str(downstream_theshold)
+                + 'km) - interpret results accordingly'
+            )
+            logging.warning(msg)
+            downstream_theshold = float(ds_thresh_override)
 
-    logging.debug(f"""
-        Parameter Values:
-            DOWNSTREAM_THRESHOLD = {str(downstream_theshold)}
-            ROUGHNESS_MIN_THRESH = {str(sv.ROUGHNESS_MIN_THRESH)}
-            ROUGHNESS_MAX_THRESH = {str(sv.ROUGHNESS_MAX_THRESH)}
-    """)
+        logging.debug(f"""
+            Parameter Values:
+                DOWNSTREAM_THRESHOLD = {str(downstream_theshold)}
+                ROUGHNESS_MIN_THRESH = {str(sv.ROUGHNESS_MIN_THRESH)}
+                ROUGHNESS_MAX_THRESH = {str(sv.ROUGHNESS_MAX_THRESH)}
+        """)
 
-    ingest_points_layer(huc_dir, branch_jobs, is_debug)
+        ingest_points_layer(huc_dir, branch_jobs, is_debug)
 
-    # Record run time
-    logging.debug("End src adjust spatial obs")
-    end_time = dt.datetime.now()
-    tot_run_time = end_time - begin_time
-    logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
-    cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
+        # Record run time
+        logging.debug("End src adjust spatial obs")
+        end_time = dt.datetime.now()
+        tot_run_time = end_time - begin_time
+        logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
+
+    except Exception:
+        logging.critical("-----------------------")
+        logging.critical(f"Error in {Path(__file__).name}.")  # script name
+        logging.critical(traceback.format_exc())
+        sys.exit(1)
+    finally:
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

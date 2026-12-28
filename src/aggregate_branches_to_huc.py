@@ -678,7 +678,7 @@ def aggregate_by_huc(
     setup_file_logger(log_dir, log_file_prefix)    
 
     overall_start_dt = datetime.now(dt.timezone.utc)
-    logging.info(f"Agg branches to huc Started: {overall_start_dt.strftime("%m/%d/%Y %H:%M:%S")}")
+    logging.debug(f"Agg branches to huc Started: {overall_start_dt.strftime("%m/%d/%Y %H:%M:%S")}")
     logging.debug(f"Args submitted were: {local_vals}")
 
     # get hucnumber
@@ -703,7 +703,7 @@ def aggregate_by_huc(
     finally:
         overall_end_dt = datetime.now(dt.timezone.utc)
         duration = overall_end_dt - overall_start_dt
-        logging.info(
+        logging.debug(
             f"Agg branches to huc ended: {overall_end_dt.strftime('%m/%d/%Y %H:%M:%S')}"
             f"  - Duration: {str(duration).split('.')[0]}"
         )

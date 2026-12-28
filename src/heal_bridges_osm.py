@@ -135,13 +135,6 @@ def process_bridges_in_huc(
         print(f"-- no hand grid, {source_hand_raster}")
         return
 
-    # Temp debug
-    # Save off copy of the rem_masked before updating it.
-    # Copying a file to a new name/path
-    # Save off copy of the rem_masked before updating it.
-    # Copying a file to a new name/path
-    shutil.copy2(source_hand_raster, source_hand_raster.replace(".tif", "_pre_heal.tif"))
-
     if os.path.exists(bridge_vector_file):
         # Read the bridge lines file and buffer it by half of the input width
         osm_gdf = gpd.read_file(bridge_vector_file)

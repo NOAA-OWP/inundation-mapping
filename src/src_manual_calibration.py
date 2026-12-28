@@ -7,7 +7,7 @@ import shutil
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import get_valid_branch_ht_paths
+from src.utils.shared_functions import get_valid_branch_ht_paths_per_huc
 
 
 #################################
@@ -114,7 +114,7 @@ def manual_calibration(huc_dir: str, calibration_file: str):
                 if huc in calib_hucs:
                     print(f'Updating hydrotable for {huc}')
 
-                    ht_branch_files = get_valid_branch_ht_paths(huc_dir)
+                    ht_branch_files = get_valid_branch_ht_paths_per_huc(huc_dir)
                     for ht_file in ht_branch_files:
 
                         # Note: Saving a copy messes with other code which just looks for hydrotable_*.csv

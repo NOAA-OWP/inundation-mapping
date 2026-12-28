@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 
 import argparse
+import glob
 import os
 
+from pathlib import Path
+
 import pandas as pd
-
-from src.utils.shared_functions import get_valid_branch_ht_paths
-
 
 def combine_crosswalk_tables(data_directory, output_filename):
     """
@@ -14,12 +14,15 @@ def combine_crosswalk_tables(data_directory, output_filename):
         HUC, BranchID, HydroID, feature_id, and LakeID
     """
 
-    # file_list = sorted(glob.glob(os.path.join(data_directory, '*', 'branches', '*', 'hydroTable_*.csv')))
-    ht_branch_files = get_valid_branch_ht_paths(data_directory)
+    file_list = sorted(glob.glob(os.path.join(data_directory, '*', 'branches', '*', 'hydroTable_*.csv')))
+    # TODO: what if there is another copy of the hydrotable such as hydrotable_precal_*.csv?
 
-    dfs = list()
-    for filename in ht_branch_files:
-        if os.path.exists(filename):
+    dfs = []
+    for filename in file_list:
+        # Just becuase a folder has a hydrotable in it does not mean the branch was succesfully processed.
+        # we need to look in each branch for the "successful.txt"
+        success_file_name = os.path.join(Path(filename).resolve().parent, "successful.txt")
+        if os.path.exists(success_file_name):
             file_df = pd.read_csv(
                 filename, usecols=['HUC', 'HydroID', 'feature_id', 'LakeID'], dtype={'HUC': str}
             )
@@ -27,11 +30,11 @@ def combine_crosswalk_tables(data_directory, output_filename):
             file_df['BranchID'] = os.path.split(os.path.dirname(filename))[1]
 
             dfs.append(file_df)
-        else:
-            print(f'{filename} is missing.')
+        # else:
+        #     print(f'{filename} is missing.')
 
     if len(dfs) > 1:
-        df = pd.concat(dfs)
+        df = pd.concat(dfs, ignore_index=True)
 
         df = df.rename(
             columns={'HUC': 'huc8', 'HydroID': 'hydro_id', 'LakeID': 'lake_id', 'BranchID': 'branch_id'}
@@ -45,6 +48,8 @@ def combine_crosswalk_tables(data_directory, output_filename):
         df = df[['hand_id', 'feature_id', 'huc8', 'branch_id', 'hydro_id', 'lake_id']]
 
         df.to_csv(output_filename, index=False)
+    else:
+        print(f'There are no valid hydrotables to combine is missing.')
 
 
 if __name__ == '__main__':

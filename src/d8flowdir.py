@@ -32,13 +32,13 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         # Set wbt envs
         wbt = wt.get_wbt(tmp_folder)
 
-        tmp_pntr_path = Path(os.path.join(tmp_folder, f"dem_d8_wbt_pntr_{tmp_file_name}"))
+        tmp_pntr_path = Path(os.path.join(tmp_folder, f"wbt_dem_d8_pntr_{tmp_file_name}"))
         tmp_pntr_path.unlink(missing_ok=True)  # In case residue exists
 
         # ---------------------------------------------
         # Create the fill depression tif
         wbt_logs = []
-        tmp_dem_flat_fixed = Path(os.path.join(tmp_folder, f"dem_d8_flat_fixed_{tmp_file_name}"))
+        tmp_dem_flat_fixed = Path(os.path.join(tmp_folder, f"wbt_dem_d8_flat_fixed_{tmp_file_name}"))
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
         # Note: if we move to 5m, change the flat_increment=0.001 to 0.0005
@@ -97,7 +97,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         # sd8 (slope) file. It does need a new d8 pointer file, even if we are only calc slopes.
         if out_d8_slope_path != "":
 
-            tmp_dem_max_drop = Path(os.path.join(tmp_folder, f"dem_d8_max_drop_{tmp_file_name}"))
+            tmp_dem_max_drop = Path(os.path.join(tmp_folder, f"wbt_dem_d8_max_drop_{tmp_file_name}"))
             tmp_dem_max_drop.unlink(missing_ok=True)  # In case residue exists
 
             wbt_logs = []

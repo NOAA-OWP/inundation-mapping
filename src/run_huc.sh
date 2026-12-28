@@ -94,7 +94,8 @@ if [[ -d "${ras2fim_input_dir}/${hucNumber}" ]]; then
 fi
 
 ## DERIVE LEVELPATH  ##
-echo -e "${startDiv}[$(ts)] - Generating Level Paths for ${hucNumber}"
+echo -e "${startDiv}Generating Level Paths for ${hucNumber}"
+Tstart
 args=(
     -i "${tempHucDataDir}/nwm_subset_streams.gpkg"
     -s "${tempHucDataDir}/wbd_buffered_streams.gpkg"
@@ -112,13 +113,15 @@ args=(
     -u "${hucNumber}"
 )
 python3 "${srcDir}/derive_level_paths.py" "${args[@]}"
+Tcount
 
 # check if level paths exists
 levelpaths_exist=1
 if [[ ! -f "${tempHucDataDir}/nwm_subset_streams_levelPaths_dissolved.parquet" ]]; then levelpaths_exist=0; fi
 
 ## ASSOCIATE LEVEL PATHS WITH LEVEES
-echo -e "${startDiv}[$(ts)] - Associate level paths with levees"
+echo -e "${startDiv}Associate level paths with levees"
+Tstart
 if [[ -f "${tempHucDataDir}/nld_subset_levees.gpkg" ]]; then
     args=(
         -nld "${tempHucDataDir}/nld_subset_levees.gpkg"
@@ -131,9 +134,11 @@ if [[ -f "${tempHucDataDir}/nld_subset_levees.gpkg" ]]; then
     )
     python3 "${srcDir}/associate_levelpaths_with_levees.py" "${args[@]}"
 fi
+Tcount
 
 ## STREAM BRANCH POLYGONS
-echo -e "${startDiv}[$(ts)] - Generating Stream Branch Polygons for ${hucNumber}"
+echo -e "${startDiv}Generating Stream Branch Polygons for ${hucNumber}"
+Tstart
 args=(
     -s "${tempHucDataDir}/nwm_subset_streams_levelPaths_dissolved.parquet"
     -i "${branch_id_attribute}"
@@ -142,27 +147,31 @@ args=(
     -w "${tempHucDataDir}/wbd_buffered.gpkg"
 )
 python3 "${srcDir}/buffer_stream_branches.py" "${args[@]}"
+Tcount
 
 ## CREATE BRANCHID LIST FILE
-echo -e "${startDiv}[$(ts)] - Create list file of branch ids for ${hucNumber}"
+echo -e "${startDiv}Create list file of branch ids for ${hucNumber}"
+Tstart
 args=(
     -d "${tempHucDataDir}/nwm_subset_streams_levelPaths_dissolved.parquet"
     -b "${branch_id_attribute}"
     -o "${branch_list_lst_file}"
 )
 python3 "${srcDir}/generate_branch_list.py" "${args[@]}"
+Tcount
 
 ## CREATE BRANCH ZERO ##
 branch0_start_time="$(date +%s)"
 
-echo -e "${startDiv}[$(ts)] - Creating branch zero for ${hucNumber}"
+echo -e "${startDiv}Creating branch zero for ${hucNumber}"
 tempCurrentBranchDataDir="${tempBranchDataDir}/${branch_zero_id}"
 
 ## MAKE OUTPUT BRANCH DIRECTORY
 mkdir -p ${tempCurrentBranchDataDir}
 
 ## CLIP RASTERS
-echo -e "${startDiv}[$(ts)] - Clipping rasters to branches ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Clipping rasters to branches ${hucNumber} ${branch_zero_id}"
+Tstart
 gdal_opts=(
     -cutline "${tempHucDataDir}/wbd_buffered.gpkg"
     -crop_to_cutline
@@ -182,10 +191,11 @@ gdal_opts=(
 gdalwarp "${gdal_opts[@]}" "${input_DEM}" "${tempHucDataDir}/dem_meters_orig.tif"
 gdalwarp "${gdal_opts[@]}" "${input_pit_fill}" "${tempHucDataDir}/dem_meters_pit_fill.tif"
 gdalwarp "${gdal_opts[@]}" "${input_bridge_elev_diff}" "${tempHucDataDir}/bridge_elev_diff_meters.tif"
-
+Tcount
 
 ## CLIP RASTERS
-echo -e "${startDiv}[$(ts)] - Combine Raw DEM with Pit Fill DEM ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Combine Raw DEM with Pit Fill DEM ${hucNumber} ${branch_zero_id}"
+Tstart
 ## Combine Raw DEM with Pit Fill DEM (use pit fill elev)
 gdal_opts=(
     -ot "Float32"
@@ -205,14 +215,18 @@ input_tifs=(
 
 output_tif="${tempHucDataDir}/dem_meters.tif"
 gdalwarp "${gdal_opts[@]}" "${input_tifs[@]}" "${output_tif}"
+Tcount
 
 ## GET RASTER METADATA
-echo -e "${startDiv}[$(ts)] - Get DEM Metadata ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Get DEM Metadata ${hucNumber} ${branch_zero_id}"
+Tstart
 read -r ncols nrows ndv xmin ymin xmax ymax cellsize_resx cellsize_resy \
     <<<"$("${srcDir}/getRasterInfoNative.py" -r "${tempHucDataDir}/dem_meters.tif")"
+Tcount
 
 ## RASTERIZE NLD MULTILINES ##
-echo -e "${startDiv}[$(ts)] - Rasterize all NLD multilines using zelev vertices ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Rasterize all NLD multilines using zelev vertices ${hucNumber} ${branch_zero_id}"
+Tstart
 # REMAINS UNTESTED FOR AREAS WITH LEVEES
 
 if [[ -f "${tempHucDataDir}/3d_nld_subset_levees_burned.gpkg" ]]; then
@@ -229,9 +243,11 @@ if [[ -f "${tempHucDataDir}/3d_nld_subset_levees_burned.gpkg" ]]; then
 else
     echo "Skipping: 3d_nld_subset_levees_burned.gpkg does not exist"
 fi
+Tcount
 
 ## BURN LEVEES INTO DEM ##
-echo -e "${startDiv}[$(ts)] - Burn nld levees into dem & convert nld elev to meters"
+echo -e "${startDiv}Burn nld levees into dem & convert nld elev to meters"
+Tstart
 echo -e "(*Overwrite dem_meters.tif output) ${hucNumber} ${branch_zero_id}"
 # REMAINS UNTESTED FOR AREAS WITH LEVEES
 if [[ -f "${tempCurrentBranchDataDir}/nld_rasterized_elev_${branch_zero_id}.tif" ]]; then
@@ -244,9 +260,11 @@ if [[ -f "${tempCurrentBranchDataDir}/nld_rasterized_elev_${branch_zero_id}.tif"
 else
     echo "Skipping: nld_rasterized_elev_${branch_zero_id}.tif does not exist"
 fi
+Tcount
 
 ## RASTERIZE REACH BOOLEAN (1 & 0) - BRANCH 0 (include all NWM streams) ##
-echo -e "${startDiv}[$(ts)] - Rasterize Reach Boolean ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Rasterize Reach Boolean ${hucNumber} ${branch_zero_id}"
+Tstart
 args=(
     -q -ot "Int32" -burn "1" -init "0" -a_nodata "-9999"
     -co "BIGTIFF=YES"
@@ -255,10 +273,12 @@ args=(
     "${tempCurrentBranchDataDir}/flows_grid_boolean_${branch_zero_id}.tif"
 )
 gdal_rasterize "${args[@]}"
+Tcount
 
 ## RASTERIZE REACH BOOLEAN (1 & 0) - BRANCHES (Not 0) (NWM levelpath streams) ##
 if [[ "${levelpaths_exist}" == "1" ]]; then
-    echo -e "${startDiv}[$(ts)] - Rasterize Reach Boolean ${hucNumber} (Branches)"
+    echo -e "${startDiv}Rasterize Reach Boolean ${hucNumber} (Branches)"
+    Tstart
     args=(
         -q -ot "Int32" -burn "1" -init "0" -a_nodata "-9999"
         -co "BIGTIFF=YES"
@@ -267,10 +287,12 @@ if [[ "${levelpaths_exist}" == "1" ]]; then
         "${tempHucDataDir}/flows_grid_boolean.tif"
     )
     python3 "${srcDir}/utils/rasterize_parquet.py" "${args[@]}"
+    Tcount
 fi
 
 ## RASTERIZE NWM Levelpath HEADWATERS (1 & 0) ##
-echo -e "${startDiv}[$(ts)] - Rasterize NWM Headwaters ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Rasterize NWM Headwaters ${hucNumber} ${branch_zero_id}"
+Tstart
 args=(
     -q -at -ot "Int32" -burn "1" -init "0" -a_nodata "-9999"
     -co "COMPRESS=LZW" -co "BIGTIFF=YES" -co "TILED=YES"
@@ -279,11 +301,13 @@ args=(
     "${tempCurrentBranchDataDir}/headwaters_${branch_zero_id}.tif"
 )
 gdal_rasterize "${args[@]}"
+Tcount
 
 ## DEM Reconditioning - BRANCH 0 (include all NWM streams) ##
 # Using AGREE methodology, hydroenforce the DEM so that it is consistent with the supplied stream network.
 # This allows for more realistic catchment delineation which is ultimately reflected in the output FIM mapping.
-echo -e "${startDiv}[$(ts)] - Creating AGREE DEM using $agree_DEM_buffer meter buffer ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Creating AGREE DEM using $agree_DEM_buffer meter buffer ${hucNumber} ${branch_zero_id}"
+Tstart
 args=(
     -r "${tempCurrentBranchDataDir}/flows_grid_boolean_${branch_zero_id}.tif"
     -d "${tempHucDataDir}/dem_meters.tif"
@@ -294,28 +318,34 @@ args=(
     -sh "1000"
 )
 python3 "${srcDir}/agreedem.py" "${args[@]}"
+Tcount
 
 ## PIT REMOVE BURNED DEM - BRANCH 0 (include all NWM streams) ##
-echo -e "${startDiv}[$(ts)] - Pit remove Burned DEM ${hucNumber} ${branch_zero_id}"
+echo -e "${startDiv}Pit remove Burned DEM ${hucNumber} ${branch_zero_id}"
+Tstart
 args=(
     "${tempCurrentBranchDataDir}/dem_burned_${branch_zero_id}.tif"
     "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
 )
 rd_depression_filling "${args[@]}"
+Tcount
 
 ## D8 FLOW DIR - BRANCH 0 (include all NWM streams) ##
 # Note: Oct 2026: Now with TauDEM 5.5, you have to give it a sd8 and a p file even if you
 # do not want it a this point.
 # We will just remove the sf8 temp file later.
-echo -e "${startDiv}[$(ts)] - D8 Flow Directions on Burned DEM $hucNumber ${branch_zero_id}"
+echo -e "${startDiv}D8 Flow Directions on Burned DEM $hucNumber ${branch_zero_id}"
+Tstart
 args=(
     -dem "${tempCurrentBranchDataDir}/dem_burned_filled_${branch_zero_id}.tif"
     -fd8 "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${branch_zero_id}.tif"
+    # -debug
 )
 python3 "${srcDir}/d8flowdir.py" "${args[@]}"
+Tcount
 
 ## MAKE A COPY OF THE DEM and DEM DIFF FOR BRANCH 0
-echo -e "${startDiv}[$(ts)] - Copying DEM to Branch 0"
+echo -e "${startDiv}Copying DEM to Branch 0"
 cp "${tempHucDataDir}/dem_meters.tif" "${tempCurrentBranchDataDir}/dem_meters_${branch_zero_id}.tif"
 cp "${tempHucDataDir}/bridge_elev_diff_meters.tif" "${tempCurrentBranchDataDir}/bridge_elev_diff_meters_${branch_zero_id}.tif"
 
@@ -323,15 +353,16 @@ cp "${tempHucDataDir}/bridge_elev_diff_meters.tif" "${tempCurrentBranchDataDir}/
 export hucNumber current_branch_id tempCurrentBranchDataDir tempHucDataDir ndv xmin ymin xmax ymax ncols nrows
 
 ## PRODUCE BRANCH ZERO HAND
-echo -e "${startDiv}[$(ts)] - Starting into delineate code for Branch ${current_branch_id}"
+echo -e "${startDiv}***** Starting into delineate code for Branch ${current_branch_id}"
 del_start_time=`date +%s`
 "${srcDir}/delineate_hydros_and_produce_HAND.sh" "unit"
-Calc_Duration "[$(ts)] - Duration to process the delineate section for branch ${branch}: " $del_start_time
+Calc_Duration "${startDiv}***** Duration to process the delineate section for branch ${branch}: " $del_start_time
 
 ## CREATE USGS GAGES FILE
 ## Note: the usgs_gages.gpkg was renamed during copying into the unit folder
 if [[ -f "${tempHucDataDir}/nwm_subset_streams_levelPaths.parquet" ]]; then
-    echo -e "${startDiv}[$(ts)] - Assigning USGS gages to branches for ${hucNumber}"
+    echo -e "${startDiv}Assigning USGS gages to branches for ${hucNumber}"
+    Tstart
     args=(
         -gages "${tempHucDataDir}/usgs_gages.gpkg"
         -nwm "${tempHucDataDir}/nwm_subset_streams_levelPaths.parquet"
@@ -343,11 +374,13 @@ if [[ -f "${tempHucDataDir}/nwm_subset_streams_levelPaths.parquet" ]]; then
         -huc_CRS "${huc_CRS}"
     )
     python3 "${srcDir}/usgs_gage_unit_setup.py" "${args[@]}"
+    Tcount
 fi
 
 ## USGS CROSSWALK ##
 if [[ -f "${tempHucDataDir}/usgs_subset_gages_${branch_zero_id}.gpkg" ]]; then
-    echo -e "${startDiv}[$(ts)] - USGS Crosswalk ${hucNumber} ${branch_zero_id}"
+    echo -e "${startDiv}USGS Crosswalk ${hucNumber} ${branch_zero_id}"
+    Tstart
     args=(
         -gages "${tempHucDataDir}/usgs_subset_gages_${branch_zero_id}.gpkg"
         -flows "${tempCurrentBranchDataDir}/demDerived_reaches_split_filtered_${branch_zero_id}.parquet"
@@ -359,18 +392,28 @@ if [[ -f "${tempHucDataDir}/usgs_subset_gages_${branch_zero_id}.gpkg" ]]; then
         -huc_CRS "${huc_CRS}"
     )
     python3 "${srcDir}/usgs_gage_crosswalk.py" "${args[@]}"
+    Tcount
 fi
 
+## Add file to help show the branch finished successfully.
+# Yes.. this is weird but lots of code scans the branch directories looking for hydrotables but
+# won't know if the branch failed. For now, we will just add an empty file and if that file
+# does not exist, the branch failed. It is safer than trying to update a single file at the huc level.
+touch "${tempCurrentBranchDataDir}/successful.txt"
+
+
 ## CLEANUP BRANCH ZERO OUTPUTS ##
-echo -e "${startDiv}[$(ts)] - Cleaning up outputs in branch zero ${hucNumber}"
+echo -e "${startDiv}Cleaning up outputs in branch zero ${hucNumber}"
+Tstart
 python3 "${srcDir}/outputs_cleanup.py" -d "${tempCurrentBranchDataDir}" -l "${deny_branch_zero_list}" -b "${branch_zero_id}"
+Tcount
 
 branch0=$(Calc_Time $branch0_start_time)
 branch0_percent=$(Calc_Time_Minutes_in_Percent $branch0_start_time)
 
 # -------------------
 ## Processing Branches ##
-echo
+echo ""
 echo ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
 echo "---- Start of branch processing for $hucNumber using $jobBranchLimit workers for branch processing"
 date -u
@@ -380,7 +423,7 @@ branch_processing_start_time=`date +%s`
 # back an exit status of 0.
 # We don't have an answer for what if all branches failed at this time.
 # Each will return an independant exit code.
-if [ -f $branch_list_lst_file ]; then
+if [[ -f $branch_list_lst_file ]]; then
     # There may not be a branch_ids.lst if there were no level paths (no stream orders 3+)
     # but there will still be a branch zero
     # Define parallel options in an array
@@ -400,7 +443,7 @@ fi
 
 # We should have a summary file now
 # but it is possible we do not have one if there are no non branch 0 branches left
-if [ -f $branchSummaryLogFile ]; then
+if [[ -f $branchSummaryLogFile ]]; then
     # Adjust branch summary parallel log to more readable format
     # Changing the 3rd col (Starttime from epoch time to human readable d/t)
     # and 4th column from seconds and milliseconds to min
@@ -418,26 +461,27 @@ if [ -f $branchSummaryLogFile ]; then
         $4=sprintf("%.2fm", $4/60)
         print
     }' "$branchSummaryLogFile" > "$branchSummaryLog_Adj_File"
+
+    # Check column 7 (Exitval) for any non-zero exit code after the header row. 
+    # Note: process_branch is carefully manaaging codes and changing its acceptable errors to become
+    # as zero so other branches can continue.
+    branch_status=$(awk -F'\t' '
+        NR > 1 && $7 != 0 { failed = 1 }
+        END { print (failed ? "FAILED" : "PASS") }
+    ' "$branchSummaryLogFile")
 fi
 
-# Check column 7 (Exitval) for any non-zero exit code after the header row. 
-# Note: process_branch is carefully manaaging codes and changing its acceptable errors to become
-# as zero so other branches can continue.
-branch_status=$(awk -F'\t' '
-    NR > 1 && $7 != 0 { failed = 1 }
-    END { print (failed ? "FAILED" : "PASS") }
-' "$branchSummaryLogFile")
 
 # we will do cleanup first, then use the branch_status to stop processing if applicable
-
-# -------------------
 branches="$(Calc_Time ${branch_processing_start_time})"
 branches_percent="$(Calc_Time_Minutes_in_Percent ${branch_processing_start_time})"
 
 ## REMOVE FILES FROM DENY LIST ##
 if [[ -f "${deny_unit_list}" ]]; then
-    echo -e "${startDiv}[$(ts)] - Removing branch deny list files ${hucNumber}"
+    echo -e "${startDiv}Removing branch deny list files ${hucNumber}"
+    Tstart
     python3 $srcDir/outputs_cleanup.py -d $tempHucDataDir -l $deny_unit_list -b $hucNumber
+    Tcount
 fi
 
 if [[ "$branch_status" == "FAILED" ]]; then
@@ -447,7 +491,7 @@ fi
 # -------------------
 ## ADJUST CALIBRATION
 ## call src adjustments..Pass False as an argument to flag it is not a rerun of calibration. 
-echo -e "${startDiv}[$(ts)] - Starting Calibration Processing ${hucNumber}"
+echo -e "${startDiv}Starting Calibration Processing ${hucNumber}"
 if [[ "$branch_status" == "FAILED" ]]; then
     echo "... Skipping Calibration due to critical branch failure"
 else
@@ -456,17 +500,24 @@ fi
 
 # -------------------
 ## Start the local csv branch list
-echo -e $startDiv"[$(ts)] - Generating Branch List that have successfully completed"
-python3 $srcDir/generate_branch_list_csv.py -o $branch_list_csv_file -u $hucNumber
+echo -e $startDiv"Generating Branch List that have successfully completed"
+Tstart
+python3 ${srcDir}/generate_branch_list_csv.py -o $branch_list_csv_file -u $hucNumber
+Tcount
 
 # -------------------
-echo "---- HUC $hucNumber - non-zero branches have now been processed"
+echo
+echo "---- HUC $hucNumber - branches have now been processed"
 Calc_Duration "Duration for processing all non-zero branches : " $branch_processing_start_time
-total_branches=$(wc -l < $branch_list_csv_file)
+total_branches=0
+if [[ -f "$branch_list_csv_file" ]]; then
+    # Counts the number of lines in that file if it exists and it only includes successful branches
+    total_branches=$(wc -l < $branch_list_csv_file)
+fi
 
 # -------------------
 # WRITE TO LOG FILE CONTAINING ALL HUC PROCESSING TIMES
-echo -e $startDiv"[$(ts)] - Calculating branch duration reports"
+echo -e $startDiv"Calculating branch duration reports"
 total_duration_display="${hucNumber},$(Calc_Time "${huc_start_time}"),$(Calc_Time_Minutes_in_Percent "${huc_start_time}"),${total_branches},${branch0},${branch0_percent},${branches},${branches_percent}"
 echo -e "${total_duration_display}" >> "${tempHucDataDir}/processing_time_${hucNumber}.txt"
 echo ""

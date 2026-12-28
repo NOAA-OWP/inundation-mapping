@@ -6,7 +6,9 @@ import logging
 import os
 import sys
 import traceback
+
 from multiprocessing import Pool
+from pathlib import Path
 
 import pandas as pd
 
@@ -14,10 +16,6 @@ from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warn
 from src_roughness_optimization import update_rating_curve
 from utils.shared_functions import check_file_age
 from utils.shared_variables import DOWNSTREAM_THRESHOLD
-
-
-# from pathlib import Path
-
 
 pd.set_option("display.max_rows", 500)
 pd.set_option("display.max_columns", None)
@@ -298,7 +296,7 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
         for map_output in pool.imap(_run_update_rating_curve, procs_list):
             results.append(map_output)
 
-    in_error = False
+    has_critical_error = False
 
     # TODO: Nov 2026: This is temp as with this MP setup, child workers can not write to logs
     # so we will send back log text and an error bool so we can shut down the downstream tools if it fails.
@@ -308,7 +306,7 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
             for item in log_text_list:
                 logging.error(item)  # Note.. error type
             # As we are outside an MP, we can use sys.exit(1) to stop downstream code processing
-            in_error = True
+            has_critical_error = True
         else:
             for item in log_text_list:
                 if "WARNING" in item.upper():
@@ -318,9 +316,8 @@ def branch_proc_list(ras_df, huc_dir, is_debug, branch_jobs):
 
     # logging.debug("Processing completed with log updates")
 
-    if in_error:
-        print("Stopping processing")
-        sys.exit(1)
+    if has_critical_error:
+        raise Exception("Stopping HUC Processing")
 
 
 def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_jobs):
@@ -382,7 +379,7 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
         logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
     except Exception:
         logging.critical("-----------------------")
-        logging.critical(f" {huc} has an error in aggregate branches to huc.")
+        logging.critical(f"Error in {Path(__file__).name}.")  # script name
         logging.critical(traceback.format_exc())
         sys.exit(1)
     finally:
