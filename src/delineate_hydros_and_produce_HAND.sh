@@ -23,6 +23,7 @@ if [[ "$mask_leveed_area_toggle" == "True"  &&  -f "${tempHucDataDir}/LeveeProte
     args=(
         -dem "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
         -nld "${tempHucDataDir}/LeveeProtectedAreas_subset.gpkg"
+        -s "${b_arg}"
         -catchments "${z_arg}"
         -out "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
         -b "${branch_id_attribute}"

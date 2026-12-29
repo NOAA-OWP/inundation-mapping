@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import rasterio as rio
 from rasterio.mask import mask
+from shapely import make_valid
 
 
 def filter_by_raster_bounds(gdf, raster_bounds):
@@ -24,10 +25,25 @@ def filter_by_raster_bounds(gdf, raster_bounds):
     return gdf.iloc[possible_matches_index]
 
 
+def cut_out_reaches_inside(leveed_area, streams, catchments, tolerance=100):
+    """
+    Cuts the catchments of NWM reaches that run through a levee-protected area out of it, because the levee
+    doesn't protect the land around them. Reaches along the levee can get a little way into the area as well,
+    since the lines don't match up exactly. So a reach only counts if it gets more than tolerance (m) into it.
+    """
+    valid_area = make_valid(leveed_area).buffer(0)  # buffer(0) drops the stray lines make_valid can leave
+    reaches_inside = streams.loc[streams.intersects(valid_area.buffer(-tolerance)), 'ID']
+    if reaches_inside.empty:
+        return leveed_area
+    catchments_inside = catchments[catchments['ID'].isin(reaches_inside)]
+    return valid_area.difference(catchments_inside.make_valid().union_all())
+
+
 def mask_dem(
     dem_filename: str,
     nld_filename: str,
     levee_id_attribute: str,
+    streams_filename: str,
     catchments_filename: str,
     out_dem_filename: str,
     branch_id_attribute: str,
@@ -37,8 +53,9 @@ def mask_dem(
 ):
     """
     Masks levee-protected areas from DEM in branch 0 or if the level path is associated with a levee
-    (determined in src/associate_levelpaths_with_levees.py). Also masks parts of levee-protected areas
-    through which level paths flow that are not in the level path catchment.
+    (determined in src/associate_levelpaths_with_levees.py), except in the catchments of reaches that run
+    through the levee-protected area. Also masks parts of levee-protected areas through which level paths flow
+    that are not in the level path catchment.
 
     Parameters
     ----------
@@ -48,6 +65,8 @@ def mask_dem(
         Path to levee-protected areas file.
     levee_id_attribute: str
         Name of levee ID attribute.
+    streams_filename: str
+        Path to the NWM reaches of the branch (not used for branch 0)
     catchments_filename: str
         Path to catchments data
     out_dem_filename: str
@@ -97,9 +116,11 @@ def mask_dem(
             levee_levelpaths = pd.read_csv(levee_levelpaths)
             leveed = gpd.read_file(nld_filename, engine='fiona')
 
-            # Reproject leveed to match DEM CRS if needed
+            # Reproject leveed and catchments to match DEM CRS if needed
             if leveed.crs != dem_crs:
                 leveed = leveed.to_crs(dem_crs)
+            if catchments.crs != dem_crs:
+                catchments = catchments.to_crs(dem_crs)
 
             # Select levees associated with branch
             levee_levelpaths = levee_levelpaths[levee_levelpaths[branch_id_attribute] == branch_id]
@@ -108,11 +129,15 @@ def mask_dem(
             levelpath_levees = list(levee_levelpaths[levee_id_attribute])
 
             if len(levelpath_levees) > 0:
+                streams = gpd.read_parquet(streams_filename).to_crs(dem_crs)
                 selected_levees = leveed[leveed[levee_id_attribute].isin(levelpath_levees)]
                 selected_levees_in_bounds = filter_by_raster_bounds(selected_levees, dem.bounds)
                 geoms = [
-                    geom.__geo_interface__ for geom in selected_levees_in_bounds.geometry if geom is not None
+                    cut_out_reaches_inside(geom, streams, catchments)
+                    for geom in selected_levees_in_bounds.geometry
+                    if geom is not None
                 ]
+                geoms = [geom.__geo_interface__ for geom in geoms if not geom.is_empty]
 
                 if len(geoms) > 0:
                     with warnings.catch_warnings():
@@ -120,9 +145,6 @@ def mask_dem(
                         dem_masked, _ = mask(dem, geoms, invert=True)
 
             # Mask levee-protected areas not protected against level path
-            # Ensure catchments have same CRS as leveed before overlay
-            if catchments.crs != dem_crs:
-                catchments = catchments.to_crs(dem_crs)
             leveed_area_catchments = gpd.overlay(catchments, leveed, how="union")
 
             # Select levee catchments not associated with level path
@@ -160,6 +182,7 @@ if __name__ == '__main__':
     parser.add_argument(
         '-nld', '--nld-filename', help='NLD levee-protected areas filename', required=True, type=str
     )
+    parser.add_argument('-s', '--streams-filename', help='NWM streams filename', required=True, type=str)
     parser.add_argument(
         '-catchments', '--catchments-filename', help='NWM catchments filename', required=True, type=str
     )
