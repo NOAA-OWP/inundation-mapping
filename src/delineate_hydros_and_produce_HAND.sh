@@ -54,6 +54,18 @@ args=(
 )
 python3 "${srcDir}/accumulate_headwaters.py" "${args[@]}"
 
+## DRAIN AROUND LEVEE-PROTECTED AREAS ##
+if [[ "$mask_leveed_area_toggle" == "True" && -f "${tempHucDataDir}/LeveeProtectedAreas_subset.gpkg" ]]; then
+    echo -e "${startDiv}Make land behind levee-protected areas drain around them ${hucNumber} ${current_branch_id}"
+    args=(
+        -dem "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
+        -mdem "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
+        -fd "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
+        -s "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
+    )
+    python3 "${srcDir}/drain_around_leveed_areas.py" "${args[@]}"
+fi
+
 ## PREPROCESSING FOR LATERAL THALWEG ADJUSTMENT ###
 echo -e "${startDiv}Preprocessing for lateral thalweg adjustment ${hucNumber} ${current_branch_id}"
 args=(
@@ -324,6 +336,24 @@ args=(
     -table "${tempCurrentBranchDataDir}/src_base_${current_branch_id}.csv"
 )
 python3 "${srcDir}/run_taudem_subprocess.py" catchhydrogeo "${args[@]}"
+
+## GET THE VOLUME OF LEVEE-PROTECTED LAND ABOVE THE LEVEE CREST (USED IN src_adjust_levees.py) ##
+if [[ "$mask_leveed_area_toggle" == "True" && -f "${tempHucDataDir}/3d_nld_subset_levees_burned.gpkg" ]]; then
+    echo -e "${startDiv}Get volume of levee-protected land above the levee crest ${hucNumber} ${current_branch_id}"
+    args=(
+        -dem "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
+        -mdem "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
+        -t "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
+        -s "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
+        -p "${tempCurrentBranchDataDir}/gw_catchments_pixels_${current_branch_id}.tif"
+        -c "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif"
+        -hand "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
+        -nld "${tempHucDataDir}/3d_nld_subset_levees_burned.gpkg"
+        -stg "${tempCurrentBranchDataDir}/stage_${current_branch_id}.txt"
+        -out "${tempCurrentBranchDataDir}/leveed_area_volumes_${current_branch_id}.csv"
+    )
+    python3 "${srcDir}/get_leveed_area_volumes.py" "${args[@]}"
+fi
 
 ## FINALIZE CATCHMENTS AND MODEL STREAMS ##
 echo -e $startDiv"Finalize catchments and model streams ${hucNumber} ${current_branch_id}"
