@@ -19,14 +19,12 @@ fi
 
 ## MASK LEVEE-PROTECTED AREAS FROM DEM ##
 if [[ "$mask_leveed_area_toggle" == "True"  &&  -f "${tempHucDataDir}/LeveeProtectedAreas_subset.gpkg" ]]; then
-    echo -e "${startDiv}Mask levee-protected areas from DEM (*Overwrite dem_meters.tif output) ${hucNumber} ${current_branch_id}"
-    # Keep the unmasked DEM for the rating curves above the levee crest
-    cp "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif" "${tempCurrentBranchDataDir}/dem_meters_unmasked_${current_branch_id}.tif"
+    echo -e "${startDiv}Mask levee-protected areas from DEM ${hucNumber} ${current_branch_id}"
     args=(
         -dem "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
         -nld "${tempHucDataDir}/LeveeProtectedAreas_subset.gpkg"
         -catchments "${z_arg}"
-        -out "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
+        -out "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
         -b "${branch_id_attribute}"
         -i "${current_branch_id}"
         -b0 "${branch_zero_id}"
@@ -34,6 +32,15 @@ if [[ "$mask_leveed_area_toggle" == "True"  &&  -f "${tempHucDataDir}/LeveeProte
         -l "${levee_id_attribute}"
     )
     python3 "${srcDir}/mask_dem.py" "${args[@]}"
+else
+    echo -e "No levees in this HUC."
+fi
+
+if [[ ! -f "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif" ]]; then
+    
+    echo -e "Copying dem_meters_${current_branch_id}.tif to dem_meters_masked_${current_branch_id}.tif"
+
+    cp ${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif ${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif
 fi
 
 ## D8 FLOW ACCUMULATIONS ##
@@ -58,7 +65,7 @@ python3 "${srcDir}/unique_pixel_and_allocation.py" "${args[@]}"
 ## ADJUST THALWEG MINIMUM USING LATERAL ZONAL MINIMUM ##
 echo -e "${startDiv}Performing lateral thalweg adjustment ${hucNumber} ${current_branch_id}"
 args=(
-    -e "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
+    -e "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
     -s "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
     -a "${tempCurrentBranchDataDir}/demDerived_streamPixels_ids_"${current_branch_id}"_allo.tif"
     -d "${tempCurrentBranchDataDir}/demDerived_streamPixels_ids_"${current_branch_id}"_dist.tif"
@@ -297,7 +304,7 @@ if [[ "${healed_hand_hydrocondition}" == "true"  &&  "${current_branch_id}" != "
         --quiet --type=Float32 --overwrite 
         --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
         -R "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
-        -D "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
+        -D "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
         -T "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
         --calc="R+(D-T)" --NoDataValue=${ndv}
         --outfile="${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
@@ -317,24 +324,6 @@ args=(
     -table "${tempCurrentBranchDataDir}/src_base_${current_branch_id}.csv"
 )
 python3 "${srcDir}/run_taudem_subprocess.py" catchhydrogeo "${args[@]}"
-
-## GET THE VOLUME OF LEVEE-PROTECTED LAND ABOVE THE LEVEE CREST (USED IN src_adjust_levees.py) ##
-if [[ -f "${tempCurrentBranchDataDir}/dem_meters_unmasked_${current_branch_id}.tif" && -f "${tempHucDataDir}/3d_nld_subset_levees_burned.gpkg" ]]; then
-    echo -e "${startDiv}Get volume of levee-protected land above the levee crest ${hucNumber} ${current_branch_id}"
-    args=(
-        -dem "${tempCurrentBranchDataDir}/dem_meters_unmasked_${current_branch_id}.tif"
-        -mdem "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
-        -t "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
-        -s "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
-        -p "${tempCurrentBranchDataDir}/gw_catchments_pixels_${current_branch_id}.tif"
-        -c "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif"
-        -hand "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
-        -nld "${tempHucDataDir}/3d_nld_subset_levees_burned.gpkg"
-        -stg "${tempCurrentBranchDataDir}/stage_${current_branch_id}.txt"
-        -out "${tempCurrentBranchDataDir}/leveed_area_volumes_${current_branch_id}.csv"
-    )
-    python3 "${srcDir}/get_leveed_area_volumes.py" "${args[@]}"
-fi
 
 ## FINALIZE CATCHMENTS AND MODEL STREAMS ##
 echo -e $startDiv"Finalize catchments and model streams ${hucNumber} ${current_branch_id}"
@@ -367,7 +356,7 @@ if [[ "${healed_hand_hydrocondition}" == "true" && "${current_branch_id}" == "${
         --quiet --type=Float32 --overwrite
         --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
         -R "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
-        -D "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
+        -D "${tempCurrentBranchDataDir}/dem_meters_masked_${current_branch_id}.tif"
         -T "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
         --calc="R+(D-T)" --NoDataValue="${ndv}"
         --outfile="${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
