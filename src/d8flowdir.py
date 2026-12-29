@@ -2,10 +2,12 @@ import os
 import sys
 import traceback
 from argparse import ArgumentParser
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
 import rasterio
+from rasterio.windows import Window
 
 import src.utils.wbt as wt
 
@@ -59,64 +61,73 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
                              callback=wbt_logs.append)
         wt.validate_wbt_output(exit_code, tmp_pntr_path, wbt_logs)
 
-        # ---------------------------------------------
-        # Reload temp pointer file, cleanup values and mapping and resave if applicable
-        with rasterio.open(tmp_pntr_path) as p_src:
-            pntr_arr = p_src.read(1)
-            pntr_profile = p_src.profile.copy()
-
-        # Initialize output with TauDEM's default int16 NoData (-32768)
-        # (This automatically handles Whitebox's 0s and -999999 NoData cells)
-        taudem_arr = np.full(pntr_arr.shape, -32768, dtype=np.int16)
-
-        # remap from Whitebox grid values to TauDEM grid values for D8 values
-        for wbt_val, td_val in wt.WHITEBOX_TO_TAUDEM_GRID_MAPPING.items():
-            taudem_arr[pntr_arr == wbt_val] = td_val
-
-        if out_flow_dir_path != "":  # depending on input args, we may/may not want to save the d8 flow file.
-            # TODO Dec 2026: Can we change to tiled, managed block sizes and zstd? Saves on file size and data sizes
-            # currently we are not tiled and block size, for 05030104, 'blockxsize': 3053, 'blockysize': 1
-            #     dtype=rasterio.int16,
-            #     nodata=-32768,
-            #     compress="zstd",
-            #     predictor=2,
-            #     zstd_level=6,
-            #     tiled=True,
-            #     blockxsize=256,
-            #     blockysize=256,
-            #     BIGTIFF="IF_SAFER",
-            pntr_profile.update(dtype=rasterio.int16, nodata=-32768, compress="lzw")
-
-            with rasterio.open(out_flow_dir_path, "w", **pntr_profile) as dst:
-                dst.write(taudem_arr, 1)
-
-        # ====================
-        # sd8 (slope) file. It does need a new d8 pointer file, even if we are only calc slopes.
+        # Run Whitebox before loading full-size rasters into NumPy to limit peak memory.
         if out_d8_slope_path != "":
-
             tmp_dem_max_drop = Path(os.path.join(working_folder, f"wbt_dem_d8_max_drop_{tmp_file_name}"))
             tmp_dem_max_drop.unlink(missing_ok=True)  # In case residue exists
 
+            '''
+            Dec 2026: AI says
+
+            I moved max_downslope_elev_change to run immediately after d8_pointer, before d8flowdir.py loads the full pointer raster and creates NumPy arrays. This should reduce peak memory during the Whitebox call. 
+
+            This reduces memory overlap; it doesn’t lower Whitebox’s own memory needs. If the error persists, reduce -jh (and -jb if used) and check the detailed Whitebox log—the generic “Error creating d8slopes” message can refer to an earlier step too.
+            '''
+
             wbt_logs = []
-            exit_code = wbt.max_downslope_elev_change(dem=dem_path, output=tmp_dem_max_drop, callback=wbt_logs.append)
+            exit_code = wbt.max_downslope_elev_change(
+                dem=dem_path, output=tmp_dem_max_drop, callback=wbt_logs.append
+            )
             wt.validate_wbt_output(exit_code, tmp_dem_max_drop, wbt_logs)
 
-            # ---------------------------------------------
-            # Reload temp slope file, cleanup values and mapping and resave
-            with rasterio.open(tmp_dem_max_drop) as md_src:
-                drop_arr = md_src.read(1)
+        # ---------------------------------------------
+        # Convert and write in windows to avoid loading full rasters into memory.
+        with rasterio.open(tmp_pntr_path) as p_src, ExitStack() as stack:
+            flow_dst = None
+            if out_flow_dir_path != "":
+                flow_profile = p_src.profile.copy()
+                flow_profile.update(dtype=rasterio.int16, nodata=-32768, compress="lzw")
+                flow_dst = stack.enter_context(
+                    rasterio.open(out_flow_dir_path, "w", **flow_profile)
+                )
+
+            md_src = None
+            slope_dst = None
+            if out_d8_slope_path != "":
+                md_src = stack.enter_context(rasterio.open(tmp_dem_max_drop))
+                slope_profile = md_src.profile.copy()
+                slope_profile.update(dtype=rasterio.float32, nodata=-1.0)
+                slope_dst = stack.enter_context(
+                    rasterio.open(out_d8_slope_path, "w", **slope_profile)
+                )
                 dx, dy = md_src.res
-                d_prof = md_src.profile.copy()
+                diagonal_dist = np.float32(np.hypot(dx, dy))
+                cardinal_dist = np.float32(dx)
 
-            # Even TauDEM codes (2, 4, 6, 8) are diagonal; odd codes (1, 3, 5, 7) are cardinal
-            is_diag = (taudem_arr % 2 == 0) & (taudem_arr > 0)
-            dist = np.where(is_diag, np.hypot(dx, dy), dx)
+            window_size = 512
+            for row_off in range(0, p_src.height, window_size):
+                height = min(window_size, p_src.height - row_off)
+                for col_off in range(0, p_src.width, window_size):
+                    width = min(window_size, p_src.width - col_off)
+                    window = Window(col_off, row_off, width, height)
+                    pntr_block = p_src.read(1, window=window)
 
-            sd8 = np.where(taudem_arr > 0, drop_arr / dist, -1.0).astype(np.float32)
+                    # Whitebox 0s and NoData values remain TauDEM NoData (-32768).
+                    taudem_block = np.full(pntr_block.shape, -32768, dtype=np.int16)
+                    for wbt_val, td_val in wt.WHITEBOX_TO_TAUDEM_GRID_MAPPING.items():
+                        taudem_block[pntr_block == wbt_val] = td_val
 
-            d_prof.update(dtype=rasterio.float32, nodata=-1.0)
-            with rasterio.open(out_d8_slope_path, "w", **d_prof) as dst:
-                dst.write(sd8, 1)
+                    if flow_dst is not None:
+                        flow_dst.write(taudem_block, 1, window=window)
+
+                    if md_src is not None and slope_dst is not None:
+                        drop_block = md_src.read(1, window=window)
+                        valid = taudem_block > 0
+                        is_diag = valid & (taudem_block % 2 == 0)
+                        distances = np.where(is_diag, diagonal_dist, cardinal_dist)
+                        slope_block = np.full(taudem_block.shape, -1.0, dtype=np.float32)
+                        np.divide(drop_block, distances, out=slope_block, where=valid)
+                        slope_dst.write(slope_block, 1, window=window)
 
     except Exception:
         print(f"Error creating d8slopes based on {dem_path}", flush=True)

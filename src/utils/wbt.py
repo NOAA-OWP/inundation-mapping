@@ -37,7 +37,11 @@ def get_wbt(working_dir: str | Path) -> WhiteboxTools:
     wbt = WhiteboxTools()
 
     # Silence any internal setup commands before anything runs
-    wbt.set_default_callback(lambda _: None)    
+    wbt.set_default_callback(lambda _: None)
+
+    # Technically we do not need this as it is covered at the system_optimization.sh
+    # global level via RAYON_NUM_THREADS=1, but this just helps makes it more explicit.
+    wbt.set_max_procs(1)
     
     local_wbt_dir = Path(os.path.join(working_dir, "wbt"))
     local_wbt_dir.mkdir(parents=True, exist_ok=True)
