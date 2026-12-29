@@ -9,6 +9,9 @@ import rasterio
 
 import src.utils.wbt as wt
 
+# Set wbt envs
+# wbt = whitebox.WhiteboxTools()
+wbt = None
 
 def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False):
     """
@@ -20,25 +23,23 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
     Out Slope (as of Nov 2026): dtype = float32, nodata = -1
     """
 
-    wbt = None
 
     # For both flowdir and slope, we need to do d8 calcs, its just a matter if we save the flowdir file,
     # slope file or both.
-    tmp_folder, tmp_file_name = os.path.split(dem_path)
+    working_folder, tmp_file_name = os.path.split(dem_path)
 
     try:
 
-        # wbt.verbose = False  Defaults to True and leave it as True.
-        # Set wbt envs
-        wbt = wt.get_wbt(tmp_folder)
+        # Set local wbt env
+        wbt = wt.get_wbt(working_folder)
 
-        tmp_pntr_path = Path(os.path.join(tmp_folder, f"wbt_dem_d8_pntr_{tmp_file_name}"))
+        tmp_pntr_path = Path(os.path.join(working_folder, f"wbt_dem_d8_pntr_{tmp_file_name}"))
         tmp_pntr_path.unlink(missing_ok=True)  # In case residue exists
 
         # ---------------------------------------------
         # Create the fill depression tif
-        wbt_logs = []
-        tmp_dem_flat_fixed = Path(os.path.join(tmp_folder, f"wbt_dem_d8_flat_fixed_{tmp_file_name}"))
+        
+        tmp_dem_flat_fixed = Path(os.path.join(working_folder, f"wbt_dem_d8_flat_fixed_{tmp_file_name}"))
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
         # Note: if we move to 5m, change the flat_increment=0.001 to 0.0005
@@ -46,21 +47,17 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         # control management. AI suggested fill_depressions_wang_and_liu instead, should barely notice differences.
         # ret = wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True, flat_increment=0.001,
         #                            callback=wbt_logs.append)
-        ret = wbt.fill_depressions_wang_and_liu(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
+        wbt_logs = []
+        exit_code = wbt.fill_depressions_wang_and_liu(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
                                                 flat_increment=0.001, callback=wbt_logs.append)
-        if ret != 0 or not os.path.exists(tmp_dem_flat_fixed):
-            raise RuntimeError(f"Whitebox failed while creating {tmp_dem_flat_fixed}."
-                            f" (return code {ret}): {' '.join(wbt_logs)}")
+        wt.validate_wbt_output(exit_code, tmp_dem_flat_fixed, wbt_logs)
 
         # ---------------------------------------------
-        wbt_logs = []
         # Create the d8 direction pointer tif
-
-        ret = wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False,
+        wbt_logs = []
+        exit_code = wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False,
                              callback=wbt_logs.append)
-        if ret != 0 or  not os.path.exists(tmp_pntr_path):
-            raise RuntimeError(f"Whitebox failed while creating {tmp_pntr_path}."
-                               f" (return code {ret}): {' '.join(wbt_logs)}")
+        wt.validate_wbt_output(exit_code, tmp_pntr_path, wbt_logs)
 
         # ---------------------------------------------
         # Reload temp pointer file, cleanup values and mapping and resave if applicable
@@ -97,19 +94,12 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         # sd8 (slope) file. It does need a new d8 pointer file, even if we are only calc slopes.
         if out_d8_slope_path != "":
 
-            tmp_dem_max_drop = Path(os.path.join(tmp_folder, f"wbt_dem_d8_max_drop_{tmp_file_name}"))
+            tmp_dem_max_drop = Path(os.path.join(working_folder, f"wbt_dem_d8_max_drop_{tmp_file_name}"))
             tmp_dem_max_drop.unlink(missing_ok=True)  # In case residue exists
 
             wbt_logs = []
-            ret = wbt.max_downslope_elev_change(dem=dem_path, output=tmp_dem_max_drop, callback=wbt_logs.append)
-
-            if ret != 0:
-                raise RuntimeError(f"Whitebox failed while creating {tmp_dem_max_drop}."
-                                f" (return code {ret}): {' '.join(wbt_logs)}")
-
-            if not os.path.exists(tmp_dem_max_drop):
-                raise RuntimeError(f"Whitebox failed to generate {tmp_dem_max_drop}. Possible memory overload."
-                                "Research required.")
+            exit_code = wbt.max_downslope_elev_change(dem=dem_path, output=tmp_dem_max_drop, callback=wbt_logs.append)
+            wt.validate_wbt_output(exit_code, tmp_dem_max_drop, wbt_logs)
 
             # ---------------------------------------------
             # Reload temp slope file, cleanup values and mapping and resave
@@ -133,8 +123,9 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         print(traceback.format_exc(), flush=True)
         sys.exit(1)
     finally:
+        # if wbt is not None and is_debug is False:
         if wbt is not None and is_debug is False:
-            wt.cleanup_wbt(wbt, tmp_folder)
+            wt.cleanup_wbt(wbt, working_folder)
 
 if __name__ == '__main__':
 

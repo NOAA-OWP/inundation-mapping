@@ -521,7 +521,8 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
         usgs_elev_df = pd.read_csv(
             os.path.join(huc_dir, csv_name), dtype={'location_id': "string",
                                                     'levpa_id': "string",
-                                                    'nws_data_huc': "string"}, engine="pyarrow"
+                                                    'nws_data_huc': "string",
+                                                    'usgs_data_huc': "string"}, engine="pyarrow"
         )
 
         if usgs_elev_df.empty:

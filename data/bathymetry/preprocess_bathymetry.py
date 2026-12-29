@@ -2,20 +2,22 @@
 
 import os
 from argparse import ArgumentParser
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
-import whitebox
 from rasterstats import zonal_stats
+
+import src.utils.wbt as wt
 
 from src.utils.io import write_geodataframe
 
-
 # Set wbt envs
-wbt = whitebox.WhiteboxTools()
-wbt.verbose = False
+# wbt = whitebox.WhiteboxTools()
+wbt = None
+
 
 """
 This script is developed to preprocess river bathymetric depth surveys into reach averaged values of
@@ -36,7 +38,7 @@ To use this script with eHydro data you will need to create a tif file from the 
 """
 
 
-def preprocessing_ehydro(tif, bathy_bounds, survey_gdb, output, min_depth_threshold, survey_source):
+def preprocessing_ehydro(tif, bathy_bounds, survey_gdb, output_bathy_file, min_depth_threshold, survey_source):
     """Function for calculating missing reach averaged cross sectional
     area and wetted perimeter by NWM feature_id.
 
@@ -51,7 +53,7 @@ def preprocessing_ehydro(tif, bathy_bounds, survey_gdb, output, min_depth_thresh
         survey_gdb : str
             Path to survey geodatabase containing vector survey extent layer, e.g.
             "/data/inputs/bathymetry/HU_01_TRY_20211108_CS_5043_30.gdb".
-        output : str
+        output_bathy_file : str
             Path to output location for NWM flows geopackage, e.g.
             "/data/inputs/bathymetry/bathymetry_adjustment_data.gpkg".
         min_depth_threshold : int
@@ -115,7 +117,9 @@ def preprocessing_ehydro(tif, bathy_bounds, survey_gdb, output, min_depth_thresh
         zs_area = zs_area.rename(columns={"sum": "missing_volume_m3"})
 
         # Derive slope tif
-        wbt.slope(bathy_temp, output_slope_tif, units="degrees")
+        wbt_logs = []
+        exit_code = wbt.slope(bathy_temp, output_slope_tif, units="degrees", callback=wbt_logs.append)
+        wt.validate_wbt_output(exit_code, output_slope_tif, wbt_logs)
 
         with rasterio.open(output_slope_tif) as slope_tif:
             slope_tif = slope_tif.read(1)
@@ -177,72 +181,97 @@ def preprocessing_ehydro(tif, bathy_bounds, survey_gdb, output, min_depth_thresh
         # print(schema)
         # print("---------------------------")
 
-        if os.path.exists(output):
-            print(f"{output} already exists. Concatinating now...")
-            existing_bathy_file = gpd.read_file(output, engine="pyogrio", use_arrow=True)
+        if os.path.exists(output_bathy_file):
+            print(f"{output_bathy_file} already exists. Concatinating now...")
+            existing_bathy_file = gpd.read_file(output_bathy_file, engine="pyogrio", use_arrow=True)
             bathy_nwm_streams = pd.concat([existing_bathy_file, bathy_nwm_streams])
-        write_geodataframe(bathy_nwm_streams, output, index=False)
+        write_geodataframe(bathy_nwm_streams, output_bathy_file, index=False)
         print(f"Added {num_streams} new NWM features")
     except AssertionError as e:
         print(f"Error processing {tif}: {e}")
 
 
 def process_directory(
-    input_dir, output_dir, min_depth_threshold, survey_source, bathy_bounds_layer='SurveyJob'
+    input_dir, output_bathy_file, min_depth_threshold, survey_source, bathy_bounds_layer='SurveyJob'
 ):
 
-    tif_files = [f for f in os.listdir(input_dir) if f.endswith('.tif')]
+    # Arg validation
+    obj_bathy_file = Path(output_bathy_file)
+    if not obj_bathy_file.suffix:
+        raise ValueError(f"Expected a file path with an extension, got: '{output_bathy_file}'")
+    working_folder = obj_bathy_file.parent
 
-    for tif in tif_files:
-        base_name = os.path.splitext(tif)[0]
-        tif_path = os.path.join(input_dir, tif)
-        print(f"Survey source: {survey_source}")
-        if survey_source == 'eHydro':
-            gdb_path = os.path.join(input_dir, base_name + '.gdb')
-            print(f"Processing {base_name} now...")
-            if not os.path.isdir(gdb_path):
-                print(f"Matching GDB not found for {tif}. Skipping...")
-                continue
-        if survey_source == 'RFC':
-            gdb_path = os.path.join(input_dir, base_name + '.gpkg')
-            print(f"Processing {base_name} now...")
+    try:
+        
+        # Set local wbt env
+        wbt = wt.get_wbt(working_folder)
 
-        preprocessing_ehydro(
-            tif_path, bathy_bounds_layer, gdb_path, output_dir, min_depth_threshold, survey_source
-        )
+        tif_files = [f for f in os.listdir(input_dir) if f.endswith('.tif')]
+
+        for tif in tif_files:
+            base_name = os.path.splitext(tif)[0]
+            tif_path = os.path.join(input_dir, tif)
+            print(f"Survey source: {survey_source}")
+            if survey_source == 'eHydro':
+                gdb_path = os.path.join(input_dir, base_name + '.gdb')
+                print(f"Processing {base_name} now...")
+                if not os.path.isdir(gdb_path):
+                    print(f"Matching GDB not found for {tif}. Skipping...")
+                    continue
+            if survey_source == 'RFC':
+                gdb_path = os.path.join(input_dir, base_name + '.gpkg')
+                print(f"Processing {base_name} now...")
+
+            preprocessing_ehydro(
+                tif_path, bathy_bounds_layer, gdb_path, output_bathy_file, min_depth_threshold, survey_source
+            )
+    # Without an except (which is fine), it will honor the "finally", then re-raise the exception
+    finally:
+        # if wbt is not None and is_debug is False:
+        if wbt is not None:
+            wt.cleanup_wbt(wbt, working_folder)            
 
 
 if __name__ == '__main__':
+
+    # Example usage
+    """
+    python3 /foss_fim/data/bathymetry/preprocess_bathymetry.py \
+        -i /home/bathymetry_processing/surveys \
+        -on /home/bathymetry_processing/combined.gpkg
+        -ss RFC
+    """
+
     parser = ArgumentParser(description="Preprocessed Bathymetry")
     parser.add_argument(
-        '-input_dir', '--input_dir', help='Directory containing TIFF and GDB files', required=True, type=str
+        '-i', '--input-dir', help='Directory containing TIFF and GDB files', required=True, type=str
     )
     parser.add_argument(
-        '-output_dir',
-        '--output_dir',
-        help='Directory to save output geopackage files',
+        '-ob',
+        '--output-bathy-file',
+        help='Directory and file name for output bathy streams geopackage file',
         required=True,
         type=str,
     )
     parser.add_argument(
-        '-min_depth_threshold',
-        '--min_depth_threshold',
+        '-mdt',
+        '--min-depth-threshold',
         help='minimum expected depth value',
         required=False,
         type=int,
         default=10,
     )
     parser.add_argument(
-        '-bathy_bounds',
-        '--bathy_bounds',
+        '-bb',
+        '--bathy-bounds',
         help='Survey Bounds Layer Ex. SurveyJob.gpkg',
         default='SurveyJob',
         required=False,
         type=str,
     )
     parser.add_argument(
-        '-survey_source',
-        '--survey_source',
+        '-ss',
+        '--survey-source',
         help='Survey data source - eHydro or RFC',
         default='eHydro',
         required=True,
@@ -251,20 +280,14 @@ if __name__ == '__main__':
     args = vars(parser.parse_args())
 
     input_dir = args['input_dir']
-    output_dir = args['output_dir']
+    output_bathy_file = args['output_bathy_file']
     min_depth_threshold = args['min_depth_threshold']
     bathy_bounds = args['bathy_bounds']
     survey_source = args['survey_source']
 
-    process_directory(input_dir, output_dir, min_depth_threshold, survey_source, bathy_bounds)
+    process_directory(input_dir, output_bathy_file, min_depth_threshold, survey_source, bathy_bounds)
     print("Batch processing complete :)")
     os.remove(os.path.join(os.path.dirname(input_dir), 'bathy_m.tif'))
     os.remove(os.path.join(os.path.dirname(input_dir), 'bathy_slope.tif'))
 
-    # Example usage
-    """
-    python3 /foss_fim/data/bathymetry/preprocess_bathymetry.py \
-        -input_dir /home/bathymetry_processing/surveys \
-        -output_dir /home/bathymetry_processing/combined.gpkg
-        -survey_source RFC
-    """
+    
