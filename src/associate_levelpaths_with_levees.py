@@ -2,11 +2,11 @@
 
 import argparse
 import os
-import warnings
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 
 
 gpd.options.io_engine = "pyogrio"
@@ -22,7 +22,11 @@ def associate_levelpaths_with_levees(
     out_filename: str,
 ):
     """
-    Finds the levelpath(s) associated with each levee. Ignores levelpaths that cross a levee exactly once.
+    Finds the levelpath(s) that each levee protects its leveed area against. These are the levelpaths that:
+        1) come within levee_buffer of the levee on the river side, where the levee is closer than the leveed
+           area, and
+        2) don't run through the leveed area. A levelpath that crosses the levee more than once isn't seen as
+           running through it, because then the two lines just don't line up.
 
     Parameters
     ----------
@@ -58,156 +62,40 @@ def associate_levelpaths_with_levees(
     leveed_areas[levee_id_attribute] = leveed_areas[levee_id_attribute].astype(int)
     levelpaths[branch_id_attribute] = levelpaths[branch_id_attribute].astype(int)
 
-    # Buffer each side of levee line
-    levees_buffered_left = levees.copy()
-    levees_buffered_right = levees.copy()
-    levees_buffered_left.geometry = levees.buffer(levee_buffer, single_sided=True, resolution=1)
-    levees_buffered_right.geometry = levees.buffer(-levee_buffer, single_sided=True, resolution=1)
+    # Get one geometry for each levee, leveed area and levelpath
+    leveed_areas.geometry = leveed_areas.make_valid()
+    levees = levees.dissolve(by=levee_id_attribute).geometry
+    leveed_areas = leveed_areas.dissolve(by=levee_id_attribute).geometry
+    levelpaths = levelpaths.set_index(branch_id_attribute).geometry
 
-    # Intersect leveed areas with single-sided levee buffers
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        leveed_left = gpd.overlay(levees_buffered_left, leveed_areas, how='intersection')
-        leveed_right = gpd.overlay(levees_buffered_right, leveed_areas, how='intersection')
+    # Levees, leveed areas and levelpaths have different sources, so they can be this far (m) out of line
+    tolerance = 100
 
-    # Find leveed areas not intersected by either buffer
-    leveed_intersected = []
-    if not leveed_left.empty:
-        [leveed_intersected.append(x) for x in leveed_left[f'{levee_id_attribute}_1'].values]
+    associated = []
+    for levee_id, leveed_area in leveed_areas.items():
+        if levee_id in levees.index:
+            levee = levees[levee_id]
+            near_levee = levee.buffer(levee_buffer)
+        else:
+            # Without a levee line, use all levelpaths around the leveed area
+            levee = leveed_area
+            near_levee = leveed_area.buffer(2 * levee_buffer)
 
-        # Associate levees and leveed areas
-        matches_left = np.where(
-            leveed_left[f'{levee_id_attribute}_1'] == leveed_left[f'{levee_id_attribute}_2']
-        )[0]
+        for levelpath_id, levelpath in levelpaths[levelpaths.intersects(near_levee)].items():
+            # Skip levelpaths that run through the leveed area
+            crossings = shapely.get_parts(levelpath.intersection(levee))
+            crossings = np.sum(shapely.get_type_id(crossings) == shapely.GeometryType.POINT)
+            if crossings < 2 and levelpath.intersection(leveed_area).length > tolerance:
+                continue
 
-        leveed_left = leveed_left.loc[matches_left]
+            # Check if the levee is closer than the leveed area at any point (every 50 m) along the levelpath
+            points = levelpath.intersection(near_levee).segmentize(50)
+            points = shapely.points(shapely.get_coordinates(points))
+            if np.any(shapely.distance(points, levee) < shapely.distance(points, leveed_area) + tolerance):
+                associated.append([levee_id, levelpath_id])
 
-        # Get area of associated leveed areas
-        leveed_left['leveed_area'] = leveed_left.area
-
-        leveed_left = leveed_left[[f'{levee_id_attribute}_1', 'leveed_area', 'geometry']]
-
-    if not leveed_right.empty:
-        [leveed_intersected.append(x) for x in leveed_right[f'{levee_id_attribute}_1'].values]
-
-        # Associate levees and leveed areas
-        matches_right = np.where(
-            leveed_right[f'{levee_id_attribute}_1'] == leveed_right[f'{levee_id_attribute}_2']
-        )[0]
-
-        leveed_right = leveed_right.loc[matches_right]
-
-        # Get area of associated leveed areas
-        leveed_right['leveed_area'] = leveed_right.area
-
-        leveed_right = leveed_right[[f'{levee_id_attribute}_1', 'leveed_area', 'geometry']]
-
-    if len(leveed_intersected) > 0:
-        levees_not_found = leveed_areas[~leveed_areas[levee_id_attribute].isin(leveed_intersected)].copy()
-
-    # Merge left and right levee protected areas
-    if leveed_left.empty and leveed_right.empty:
-        return
-
-    elif not leveed_left.empty and not leveed_right.empty:
-        leveed = leveed_left.merge(
-            leveed_right, on=f'{levee_id_attribute}_1', how='outer', suffixes=['_left', '_right']
-        )
-
-        # Set unmatched areas to zero
-        leveed.loc[np.isnan(leveed['leveed_area_left']), 'leveed_area_left'] = 0.0
-        leveed.loc[np.isnan(leveed['leveed_area_right']), 'leveed_area_right'] = 0.0
-
-    elif leveed_left.empty:
-        leveed = leveed_right.rename(columns={'leveed_area': 'leveed_area_right'})
-        leveed['leveed_area_left'] = 0.0
-
-    elif leveed_right.empty:
-        leveed = leveed_left.rename(columns={'leveed_area': 'leveed_area_left'})
-        leveed['leveed_area_right'] = 0.0
-
-    # Determine which side the levee is protecting (opposite of levee protected area)
-    leveed['levee_side'] = np.where(leveed['leveed_area_left'] < leveed['leveed_area_right'], 'left', 'right')
-
-    # Split into sides
-    left_ids = leveed.loc[leveed['levee_side'] == 'left', f'{levee_id_attribute}_1']
-    right_ids = leveed.loc[leveed['levee_side'] == 'right', f'{levee_id_attribute}_1']
-
-    # Associate level paths with levee buffers
-    levee_levelpaths_left = gpd.sjoin(levees_buffered_left, levelpaths)
-    levee_levelpaths_right = gpd.sjoin(levees_buffered_right, levelpaths)
-
-    levee_levelpaths_left = levee_levelpaths_left[[levee_id_attribute, branch_id_attribute]]
-    levee_levelpaths_right = levee_levelpaths_right[[levee_id_attribute, branch_id_attribute]]
-
-    # Select streams on the correct side of levee
-    levee_levelpaths_left = levee_levelpaths_left[levee_levelpaths_left[levee_id_attribute].isin(left_ids)]
-    levee_levelpaths_right = levee_levelpaths_right[
-        levee_levelpaths_right[levee_id_attribute].isin(right_ids)
-    ]
-
-    # Join left and right
-    out_df = (
-        pd.concat(
-            [
-                levee_levelpaths_right[[levee_id_attribute, branch_id_attribute]],
-                levee_levelpaths_left[[levee_id_attribute, branch_id_attribute]],
-            ]
-        )
-        .drop_duplicates()
-        .reset_index(drop=True)
-    )
-
-    # Add level paths to levees not found
-    if len(levees_not_found) > 0:
-        levees_not_found.geometry = levees_not_found.buffer(2 * levee_buffer)
-        levees_not_found = gpd.sjoin(levees_not_found, levelpaths)
-
-        # Add to out_df
-        out_df = (
-            pd.concat(
-                [
-                    out_df[[levee_id_attribute, branch_id_attribute]],
-                    levees_not_found[[levee_id_attribute, branch_id_attribute]],
-                ]
-            )
-            .drop_duplicates()
-            .reset_index(drop=True)
-        )
-
-    for j, row in out_df.iterrows():
-        # Intersect levees and levelpaths
-        row_intersections = gpd.overlay(
-            levees[levees[levee_id_attribute] == row[levee_id_attribute]],
-            levelpaths[levelpaths[branch_id_attribute] == row[branch_id_attribute]],
-            how='intersection',
-            keep_geom_type=False,
-        )
-
-        # Convert MultiPoint to Point
-        row_intersections = row_intersections.explode(index_parts=True)
-
-        # Select Point geometry type
-        row_intersections = row_intersections[row_intersections.geom_type == 'Point']
-
-        # Remove levelpaths that cross the levee exactly once
-        if len(row_intersections) == 1:
-            out_df = out_df.drop(j)
-
-        # Find associated levelpaths that don't intersect levees
-        elif row_intersections.empty:
-            # Get levelpaths that intersect leveed areas
-            leveed_area_levelpaths = gpd.overlay(
-                levelpaths[levelpaths[branch_id_attribute] == row[branch_id_attribute]],
-                leveed_areas[leveed_areas[levee_id_attribute] == row[levee_id_attribute]],
-                how='intersection',
-                keep_geom_type=False,
-            )
-
-            if not leveed_area_levelpaths.empty:
-                out_df = out_df.drop(j)
-
-    out_df.to_csv(out_filename, columns=[levee_id_attribute, branch_id_attribute], index=False)
+    out_df = pd.DataFrame(associated, columns=[levee_id_attribute, branch_id_attribute])
+    out_df.to_csv(out_filename, index=False)
 
 
 if __name__ == '__main__':
