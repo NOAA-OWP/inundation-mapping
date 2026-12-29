@@ -1,6 +1,15 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.x.x - 2026-12-29 - [PR#xxxx](https://github.com/NOAA-OWP/inundation-mapping/pull/xxxx)
+
+Fixes a bug where catchments in a branch could get each other's rating curves. `nonmonotonic_src_adjustment.py` copied the rating curves from `src_full_crosswalked` to the hydroTable row by row, but since v4.10.0.0 the two files don't always have the catchments in the same order.
+
+### Changes
+- `src/nonmonotonic_src_adjustment.py`: Matches the rating curves to the hydroTable by HydroID and stage instead of by row.
+
+<br/>
+
 ## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
 
 This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 
