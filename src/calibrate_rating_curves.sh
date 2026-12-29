@@ -130,6 +130,12 @@ if [ "$nonmonotonic_src_adjustment" = "True" ]; then
         -huc_dir $tempHucDataDir
 fi
 
+## ADD LEVEE-PROTECTED LAND ABOVE THE LEVEE CREST (AFTER THE OTHER ADJUSTMENTS, BEFORE THE CALIBRATION) ##
+if [ "$mask_leveed_area_toggle" = "True" ]; then
+    echo -e $startDiv"Adding levee-protected land above the levee crest to the rating curves"
+    python3 $srcDir/src_adjust_levees.py -huc_dir $tempHucDataDir
+fi
+
 ## RUN SYNTHETIC RATING CURVE CALIBRATION W/ USGS GAGE RATING CURVES ##
 if [ "$src_adjust_usgs" = "True" ] && [ "$src_subdiv_toggle" = "True" ]; then
     echo -e $startDiv"Performing SRC adjustments using USGS rating curve database"
