@@ -31,8 +31,8 @@ load_dotenv('/foss_fim/src/bash_variables.env')
 
 # Sets specific column types as overrides, but defaults to string on the rest
 USGS_DTYPES = defaultdict(lambda: "string", {
-    'feature_id': "Int32",
-    'HydroID': "Int32",
+    'feature_id': "Int64",
+    'HydroID': "Int64",
     'dem_elevation': "Float32",
     'dem_adj_elevation': "Float32",
 })
@@ -40,10 +40,10 @@ USGS_DTYPES = defaultdict(lambda: "string", {
 # Sets specific column types as overrides, but defaults to string on the rest.
 # Only adding overrides to columns that have logic or specific forced type changes.
 HYDROTABLE_DTYPES = defaultdict(lambda: "string", {
-    'HydroID': "Int32",
+    'HydroID': "Int64",
     'branch_id': "Int32",
-    'feature_id': "Int32",
-    'NextDownID': "Int32",
+    'feature_id': "Int64",
+    'NextDownID': "Int64",
     'order_': "Int16",
     'Number of Cells': "Int32",
     'SurfaceArea (m2)': "Float32",
@@ -80,8 +80,8 @@ HYDROTABLE_DTYPES = defaultdict(lambda: "string", {
 # Most of thes can likely be left at nullable string, unless we want to use logic on those columns here
 SRC_CROSSWALKED_DTYPES = defaultdict(lambda: "string", {
     'branch_id': "Int32",
-    'HydroID': "Int32",
-    'feature_id': "Int32",
+    'HydroID': "Int64",
+    'feature_id': "Int64",
     'Stage': "Float32",
     'Number of Cells': "Int32",
     'SurfaceArea (m2)': "Float32",
@@ -91,7 +91,7 @@ SRC_CROSSWALKED_DTYPES = defaultdict(lambda: "string", {
     'LENGTHKM': "Float32",
     'AREASQKM': "Float32",
     'ManningN': "Float32",
-    'NextDownID': "Int32",
+    'NextDownID': "Int64",
     'order_': "Int16",
     'TopWidth (m)': "Float32",
     'WettedPerimeter (m)': "Float32",
@@ -126,8 +126,8 @@ SRC_CROSSWALKED_DTYPES = defaultdict(lambda: "string", {
 
 # Sets specific column types as overrides, but defaults to string on the rest
 RAS_DTYPES = defaultdict(lambda: "string", {
-    'feature_id': "Int32",
-    'HydroID': "Int32",
+    'feature_id': "Int64",
+    'HydroID': "Int64",
     'dem_elevation': "Float32",
     'dem_adj_elevation': "Float32",
     'snap_distance': "Float32",
@@ -135,11 +135,11 @@ RAS_DTYPES = defaultdict(lambda: "string", {
 
 # As this is being loaded by Parquet, it has to use the default dict a bit different
 BRIDGE_DTYPES = defaultdict(lambda: "string", {
-    'osmid': "Int32",
+    'osmid': "Int64",
     'threshold_hand': "Float32",
     'threshold_hand_75': "Float32",
-    'feature_id': "Int32",
-    'HydroID': "Int32",
+    'feature_id': "Int64",
+    'HydroID': "Int64",
     'mainstem': "Int32",
 #     'geometry': object,
 })
