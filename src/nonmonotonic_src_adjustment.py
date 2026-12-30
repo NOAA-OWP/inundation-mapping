@@ -238,6 +238,11 @@ def correct_nonmonotonic_src(huc_dir, huc, strm_order):  # , bankfull_flows_file
         ht_df = ht_df.drop_duplicates(subset=['HydroID', 'stage'], keep='first').reset_index(drop=True)
         ht_df[cols_int] = ht_df[cols_int].astype(int)
 
+        # Line up the SRC with the rows of the hydroTable, because the catchments can be in a different order
+        src_df = ht_df[['HydroID', 'stage']].merge(
+            src_df, how='left', left_on=['HydroID', 'stage'], right_on=['HydroID', 'Stage'], validate='1:1'
+        )
+
         ## Use the subdivision discharge column when it is being applied
         if 'subdiv_discharge_cms' in ht_df.columns:
             ht_df['subdiv_discharge_cms'] = src_df['Discharge (m3s-1)_subdiv']
