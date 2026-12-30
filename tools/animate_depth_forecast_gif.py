@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Generate an animated GIF of hourly flood inundation depths over a target lat/lon
-and zoom window using a pre-computed HUC8 REM+SRC Zarr store (build_huc_rem_zarr.py)
-and an NWM hourly forecast Parquet file (AnA lookback + Short-Range forecast).
+and zoom window using a pre-computed HUC8 REM+SRC Zarr store (build_huc_rem_zarr.py),
+an NWM hourly forecast Parquet file (AnA lookback + Short-Range forecast), and an
+optional semi-transparent FEMA NFHL (100_year / 500_year) flood hazard underlay.
 """
 
 import argparse
@@ -34,6 +35,12 @@ INITIAL_WEB_MERCATOR_RES = (2.0 * WEB_MERCATOR_HALF_CIRCUM) / 256.0  # m/px at z
 MM_TO_M = np.float32(0.001)
 M_TO_FT = np.float32(3.2808399)
 STAGE_DRY_SENTINEL = np.float32(-9999.0)
+
+# Standard FEMA NFHL Web Symbology RGB values:
+#   - 1% Annual Chance (100_year): Cyan / Aqua
+#   - 0.2% Annual Chance (500_year): Orange
+FEMA_100YR_RGB = (0, 230, 255)
+FEMA_500YR_RGB = (255, 128, 0)
 
 
 # ------------------------------------------------------------------------------
@@ -83,19 +90,19 @@ def choose_nice_vmax(peak_depth_display: float, units: str) -> float:
     if not np.isfinite(peak_depth_display) or peak_depth_display <= 0.05:
         return default_max
 
-    nice_Candidates = (
+    nice_candidates = (
         [1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0]
         if units == "feet"
         else [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.5, 10.0, 15.0, 20.0, 25.0]
     )
-    for cand in nice_Candidates:
+    for cand in nice_candidates:
         if cand >= peak_depth_display * 0.98:
             return cand
     return float(math.ceil(peak_depth_display))
 
 
 # ------------------------------------------------------------------------------
-# Web Mercator Viewport & Basemap Tile Helpers
+# Web Mercator Viewport, Basemap Tile, Roads & FEMA NFHL Helpers
 # ------------------------------------------------------------------------------
 def compute_viewport_3857(
     lat: float, lon: float, zoom: float, width_px: int, height_px: int
@@ -211,7 +218,7 @@ def fetch_xyz_basemap(
     z_o = max(1, min(19, int(round(zoom))))
     chain.append(("osm", z_o, [f"https://tile.openstreetmap.org/{z_o}/{{x}}/{{y}}.png"]))
 
-    headers = {"User-Agent": "NOAA-OWP-FIM-Depth-Animator/1.0 (Python/requests)"}
+    headers = {"User-Agent": "NOAA-OWP-FIM-Depth-Animator/1.1 (Python/requests)"}
     subdomains = ("a", "b", "c", "d")
 
     for prov_name, z_int, url_templates in chain:
@@ -350,6 +357,158 @@ def burn_local_roads_gpkg(
         arr[maj_mask > 0] = major_col
 
     return Image.fromarray(arr, mode="RGB")
+
+
+def _list_gpkg_layers(gpkg_path: Path) -> List[str]:
+    """List layer names in a GeoPackage using pyogrio, geopandas, or fiona."""
+    try:
+        import pyogrio
+
+        info = pyogrio.list_layers(gpkg_path)
+        return [str(row[0]) for row in info]
+    except Exception:
+        pass
+
+    try:
+        import geopandas as gpd
+
+        if hasattr(gpd, "list_layers"):
+            ldf = gpd.list_layers(gpkg_path)
+            return [str(n) for n in ldf["name"].tolist()]
+    except Exception:
+        pass
+
+    import fiona
+
+    return [str(n) for n in fiona.listlayers(str(gpkg_path))]
+
+
+def _mask_perimeter_1px(mask: np.ndarray) -> np.ndarray:
+    """Compute a 1-pixel inner boundary boolean mask using pure NumPy slicing."""
+    eroded = np.zeros_like(mask, dtype=bool)
+    eroded[1:-1, 1:-1] = (
+        mask[1:-1, 1:-1] & mask[:-2, 1:-1] & mask[2:, 1:-1] & mask[1:-1, :-2] & mask[1:-1, 2:]
+    )
+    return mask & ~eroded
+
+
+def burn_nfhl_flood_zones(
+    basemap_rgb: Image.Image,
+    nfhl_gpkg: Path,
+    bounds_3857: Tuple[float, float, float, float],
+    dst_transform: Affine,
+    fill_opacity: float = 0.22,
+) -> Tuple[Image.Image, Dict[str, bool]]:
+    """
+    Composite FEMA NFHL `500_year` (0.2% orange) and `100_year` (1% cyan) polygons
+    as a semi-transparent static layer directly onto the basemap underneath the
+    dynamic time-series flood depths.
+
+    Returns `(composited_basemap_rgb, {"100_year": bool, "500_year": bool})`.
+    """
+    import geopandas as gpd
+
+    present = {"100_year": False, "500_year": False}
+    nfhl_gpkg = Path(nfhl_gpkg)
+
+    if not nfhl_gpkg.exists():
+        print(f"Warning: FEMA NFHL GeoPackage not found at '{nfhl_gpkg}'; skipping NFHL overlay.")
+        return basemap_rgb, present
+
+    try:
+        available_layers = _list_gpkg_layers(nfhl_gpkg)
+    except Exception as exc:
+        print(f"Warning: Could not inspect layers in NFHL GeoPackage '{nfhl_gpkg}': {exc}")
+        return basemap_rgb, present
+
+    avail_map = {lyr.lower(): lyr for lyr in available_layers}
+    w, h = basemap_rgb.size
+    zone_masks: Dict[str, np.ndarray] = {}
+
+    # Check both expected layers and warn cleanly when absent
+    for target_key in ("500_year", "100_year"):
+        actual_layer = avail_map.get(target_key.lower())
+        if actual_layer is None:
+            print(
+                f"Warning: Layer '{target_key}' not found in '{nfhl_gpkg.name}' "
+                f"(available layers: {available_layers}); skipping '{target_key}'."
+            )
+            continue
+
+        try:
+            try:
+                sample = gpd.read_file(nfhl_gpkg, layer=actual_layer, rows=1, engine="pyogrio")
+                src_crs = sample.crs or CRS.from_epsg(4326)
+                bbox_src = transform_bounds("EPSG:3857", src_crs, *bounds_3857, densify_pts=21)
+                gdf = gpd.read_file(nfhl_gpkg, layer=actual_layer, bbox=bbox_src, engine="pyogrio")
+            except Exception:
+                sample = gpd.read_file(nfhl_gpkg, layer=actual_layer, rows=1, engine="fiona")
+                src_crs = sample.crs or CRS.from_epsg(4326)
+                bbox_src = transform_bounds("EPSG:3857", src_crs, *bounds_3857, densify_pts=21)
+                gdf = gpd.read_file(nfhl_gpkg, layer=actual_layer, bbox=bbox_src, engine="fiona")
+        except Exception as exc:
+            print(f"Warning: Failed reading layer '{actual_layer}' from '{nfhl_gpkg.name}': {exc}")
+            continue
+
+        present[target_key] = True
+        if gdf.empty:
+            print(
+                f"NFHL layer '{actual_layer}' found in '{nfhl_gpkg.name}', but 0 polygons intersect viewport."
+            )
+            continue
+
+        if gdf.crs and gdf.crs != CRS.from_epsg(3857):
+            gdf = gdf.to_crs("EPSG:3857")
+
+        geoms = [g for g in gdf.geometry if g is not None and not g.is_empty]
+        if not geoms:
+            continue
+
+        mask_u8 = rasterize(
+            ((g, 1) for g in geoms),
+            out_shape=(h, w),
+            transform=dst_transform,
+            fill=0,
+            all_touched=True,
+            dtype="uint8",
+        )
+        mask_bool = mask_u8 > 0
+        if np.any(mask_bool):
+            zone_masks[target_key] = mask_bool
+
+    if not zone_masks:
+        return basemap_rgb, present
+
+    base_arr = np.asarray(basemap_rgb, dtype=np.float32).copy()
+    fill_a = float(np.clip(fill_opacity, 0.02, 0.85))
+    edge_a = float(min(0.65, fill_a * 1.9 + 0.08))
+
+    mask_100 = zone_masks.get("100_year")
+    mask_500 = zone_masks.get("500_year")
+
+    # Give 100_year priority where polygons overlap so cyan and orange do not mix into brown
+    if mask_500 is not None:
+        only_500 = mask_500 & (~mask_100) if mask_100 is not None else mask_500
+        if np.any(only_500):
+            col_500 = np.array(FEMA_500YR_RGB, dtype=np.float32)
+            edge_500 = _mask_perimeter_1px(mask_500) & only_500
+            interior_500 = only_500 & (~edge_500)
+            base_arr[interior_500] = base_arr[interior_500] * (1.0 - fill_a) + col_500 * fill_a
+            base_arr[edge_500] = base_arr[edge_500] * (1.0 - edge_a) + col_500 * edge_a
+
+    if mask_100 is not None and np.any(mask_100):
+        col_100 = np.array(FEMA_100YR_RGB, dtype=np.float32)
+        edge_100 = _mask_perimeter_1px(mask_100)
+        interior_100 = mask_100 & (~edge_100)
+        base_arr[interior_100] = base_arr[interior_100] * (1.0 - fill_a) + col_100 * fill_a
+        base_arr[edge_100] = base_arr[edge_100] * (1.0 - edge_a) + col_100 * edge_a
+
+    loaded_names = [k for k in ("100_year", "500_year") if k in zone_masks]
+    print(
+        f"Composited FEMA NFHL layer(s) {loaded_names} onto basemap "
+        f"(fill opacity: {fill_a:.2f}, outline opacity: {edge_a:.2f})."
+    )
+    return Image.fromarray(np.clip(base_arr, 0, 255).astype(np.uint8), mode="RGB"), present
 
 
 # ------------------------------------------------------------------------------
@@ -589,7 +748,6 @@ def precompute_window_stage_timeseries(
     """
     Vectorized rating-curve interpolation for ONLY catchments visible inside the
     viewport window across all timesteps simultaneously.
-    Returns `stage_m_matrix` of shape `(n_steps, num_hydroids + 1)`.
     """
     n_steps = feature_q_matrix.shape[0]
     n_hydroids = len(hydroid_to_fidx)
@@ -659,8 +817,10 @@ def draw_frame_hud_and_colorbar(
     cmap_lut: np.ndarray,
     ground_res_m: float,
     theme: str,
+    nfhl_present: Optional[Dict[str, bool]] = None,
+    nfhl_opacity: float = 0.22,
 ) -> Image.Image:
-    """Draw timestamp, AnA/Forecast badge, wet area + peak depth, scale bar, and depth colorbar."""
+    """Draw timestamp, AnA/Forecast badge, wet area + peak depth, scale bar, and depth/NFHL legend."""
     img = frame_rgb.convert("RGBA")
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
@@ -760,11 +920,15 @@ def draw_frame_hud_and_colorbar(
     draw.line([(sx0 + 11 + bar_px, line_y - 4), (sx0 + 11 + bar_px, line_y)], fill=text_main, width=2)
     draw.text((sx0 + 12, sy0 + 3), scale_label, fill=text_main, font=f_tiny)
 
-    # Bottom-right Continuous Flood Depth Colorbar Legend
-    cb_bar_w = min(220, max(140, w // 6))
+    # Bottom-right Continuous Flood Depth Colorbar (+ Optional FEMA NFHL Swatches)
+    has_100 = bool(nfhl_present and nfhl_present.get("100_year"))
+    has_500 = bool(nfhl_present and nfhl_present.get("500_year"))
+    show_nfhl_row = has_100 or has_500
+
+    cb_bar_w = min(240, max(170, w // 6))
     cb_bar_h = 12
     cb_card_w = cb_bar_w + 28
-    cb_card_h = 56
+    cb_card_h = 80 if show_nfhl_row else 56
     cb_x1, cb_y1 = w - pad, h - pad
     cb_x0, cb_y0 = cb_x1 - cb_card_w, cb_y1 - cb_card_h
 
@@ -783,7 +947,6 @@ def draw_frame_hud_and_colorbar(
         overlay.alpha_composite(grad_img, (gx0, gy0))
         draw.rectangle([gx0, gy0, gx0 + cb_bar_w - 1, gy0 + cb_bar_h - 1], outline=panel_border, width=1)
 
-        # Min / Mid / Max tick labels
         fmt = "{:.1f}" if vmax_disp < 10.0 else "{:.0f}"
         lbl_min = "0"
         lbl_mid = fmt.format(0.5 * vmax_disp)
@@ -798,23 +961,54 @@ def draw_frame_hud_and_colorbar(
         max_w = max_b[2] - max_b[0]
         draw.text((gx0 + cb_bar_w - max_w, gy0 + cb_bar_h + 2), lbl_max, fill=text_muted, font=f_tiny)
 
+        if show_nfhl_row:
+            ny = cb_y0 + 57
+            nx = gx0
+            sw_alpha = int(round(np.clip(nfhl_opacity * 2.0, 0.25, 0.70) * 255))
+            ed_alpha = int(round(min(0.90, nfhl_opacity * 2.5 + 0.20) * 255))
+
+            if has_100:
+                draw.rectangle(
+                    [nx, ny + 2, nx + 13, ny + 13],
+                    fill=(*FEMA_100YR_RGB, sw_alpha),
+                    outline=(*FEMA_100YR_RGB, ed_alpha),
+                    width=1,
+                )
+                lbl_100 = "NFHL 100-yr"
+                draw.text((nx + 17, ny), lbl_100, fill=text_muted, font=f_tiny)
+                nx = draw.textbbox((nx + 17, ny), lbl_100, font=f_tiny)[2] + 12
+
+            if has_500:
+                draw.rectangle(
+                    [nx, ny + 2, nx + 13, ny + 13],
+                    fill=(*FEMA_500YR_RGB, sw_alpha),
+                    outline=(*FEMA_500YR_RGB, ed_alpha),
+                    width=1,
+                )
+                draw.text(
+                    (nx + 17, ny), "NFHL 500-yr" if not has_100 else "500-yr", fill=text_muted, font=f_tiny
+                )
+
     return Image.alpha_composite(img, overlay).convert("RGB")
 
 
 def build_shared_gif_palette(
-    sample_frame: Image.Image, cmap_lut: np.ndarray, basemap_rgb: Image.Image, flood_opacity: float
+    sample_frame: Image.Image,
+    cmap_lut: np.ndarray,
+    basemap_rgb: Image.Image,
+    flood_opacity: float,
+    nfhl_opacity: float = 0.22,
 ) -> Image.Image:
     """
     Build a shared 256-color GIF palette seeded with the peak frame, HUD swatches,
-    pure colorbar stops, and basemap-blended depth ramp shades so smooth depth
-    gradients do not band after palette quantization.
+    FEMA NFHL tints, pure colorbar stops, and basemap-blended depth ramp shades so
+    smooth depth gradients and subtle NFHL zones do not band after quantization.
     """
     w, h = sample_frame.size
     extra_h = 24
     canvas = Image.new("RGB", (w, h + extra_h), (255, 255, 255))
     canvas.paste(sample_frame, (0, 0))
 
-    # Paint pure + basemap-blended depth ramp strips along the temporary bottom band
     bg_med = np.median(np.asarray(basemap_rgb, dtype=np.float32).reshape(-1, 3), axis=0)
     idx = np.linspace(0, len(cmap_lut) - 1, w).round().astype(np.int32)
     pure_ramp = cmap_lut[idx]
@@ -825,8 +1019,27 @@ def build_shared_gif_palette(
     canvas.paste(Image.fromarray(band_pure, mode="RGB"), (0, h))
     canvas.paste(Image.fromarray(band_blend, mode="RGB"), (0, h + 12))
 
+    # Seed HUD colors and basemap-blended FEMA 100-yr / 500-yr swatches
+    a_fill = float(np.clip(nfhl_opacity, 0.05, 0.85))
+    nfhl_100_blend = tuple(
+        np.clip(bg_med * (1.0 - a_fill) + np.array(FEMA_100YR_RGB) * a_fill, 0, 255).astype(int)
+    )
+    nfhl_500_blend = tuple(
+        np.clip(bg_med * (1.0 - a_fill) + np.array(FEMA_500YR_RGB) * a_fill, 0, 255).astype(int)
+    )
+
     draw = ImageDraw.Draw(canvas)
-    swatches = [(14, 116, 144), (29, 78, 216), (255, 255, 255), (18, 22, 28), (90, 102, 118)]
+    swatches = [
+        (14, 116, 144),
+        (29, 78, 216),
+        (255, 255, 255),
+        (18, 22, 28),
+        (90, 102, 118),
+        FEMA_100YR_RGB,
+        FEMA_500YR_RGB,
+        nfhl_100_blend,
+        nfhl_500_blend,
+    ]
     for i, col in enumerate(swatches):
         draw.rectangle([i * 8, h, i * 8 + 7, h + 7], fill=col)
 
@@ -857,6 +1070,8 @@ def generate_depth_gif(
     vmax_user: Optional[float] = None,
     colormap_name: str = "water",
     roads_gpkg: Optional[Path] = None,
+    nfhl_gpkg: Optional[Path] = None,
+    nfhl_opacity: float = 0.22,
     workers: int = 4,
 ) -> None:
     t0 = time.perf_counter()
@@ -880,6 +1095,18 @@ def generate_depth_gif(
     )
     if roads_gpkg is not None:
         basemap_rgb = burn_local_roads_gpkg(basemap_rgb, roads_gpkg, bounds_3857, dst_transform, theme)
+
+    # Composite static FEMA NFHL 500-yr / 100-yr polygons onto the basemap underneath dynamic flood pixels
+    nfhl_present = {"100_year": False, "500_year": False}
+    if nfhl_gpkg is not None:
+        basemap_rgb, nfhl_present = burn_nfhl_flood_zones(
+            basemap_rgb=basemap_rgb,
+            nfhl_gpkg=nfhl_gpkg,
+            bounds_3857=bounds_3857,
+            dst_transform=dst_transform,
+            fill_opacity=nfhl_opacity,
+        )
+
     basemap_np = np.array(basemap_rgb, dtype=np.float32)
 
     (
@@ -912,7 +1139,6 @@ def generate_depth_gif(
         per_frame_ms = max(40, int(round(frame_duration_s * 1000.0)))
     final_frame_ms = max(per_frame_ms, int(round(end_pause_s * 1000.0)))
 
-    # Pre-interpolate catchment stages across all timesteps for catchments in the window
     stage_m_matrix = precompute_window_stage_timeseries(
         feature_q_matrix=feature_q_matrix,
         window_hidxs=window_hidxs,
@@ -945,7 +1171,6 @@ def generate_depth_gif(
             cur_local_stages = stage_lut[window_hidxs]
 
             if prev_local_stages is None or not np.array_equal(cur_local_stages, prev_local_stages):
-                # stage_lut[0] == -9999.0 ensures unoccupied slots (hidx == 0) never win max()
                 depth_slots_m = stage_lut[hidx_win] - rem_m_win
                 max_depth_m = np.max(depth_slots_m, axis=0)
 
@@ -965,7 +1190,6 @@ def generate_depth_gif(
                     warped_cov = np.zeros((height_px, width_px), dtype=np.float32)
                     warped_num = np.zeros((height_px, width_px), dtype=np.float32)
 
-                    # Premultiplied bilinear reprojection avoids artificial shallow fringes at shoreline edges
                     reproject(
                         source=wet_f32,
                         destination=warped_cov,
@@ -1021,7 +1245,7 @@ def generate_depth_gif(
         f"Colorbar scale: 0 - {vmax_disp:.1f}+ {unit_abbr}"
     )
 
-    # Pass 2: Composite depth colormap over basemap and draw HUD + Colorbar
+    # Pass 2: Composite depth colormap over basemap (+ NFHL underlay) and draw HUD + Colorbar
     edge_rgb = (
         np.array([12.0, 58.0, 148.0], dtype=np.float32)
         if theme == "light"
@@ -1060,11 +1284,13 @@ def generate_depth_gif(
             cmap_lut=cmap_lut,
             ground_res_m=ground_res_m,
             theme=theme,
+            nfhl_present=nfhl_present,
+            nfhl_opacity=nfhl_opacity,
         )
         rgb_frames.append(annotated)
 
     master_palette = build_shared_gif_palette(
-        rgb_frames[peak_frame_idx], cmap_lut, basemap_rgb, flood_opacity
+        rgb_frames[peak_frame_idx], cmap_lut, basemap_rgb, flood_opacity, nfhl_opacity=nfhl_opacity
     )
     pal_frames = [frm.quantize(palette=master_palette, dither=Image.Dither.NONE) for frm in rgb_frames]
 
@@ -1181,13 +1407,25 @@ def parse_args() -> argparse.Namespace:
         "--opacity",
         type=float,
         default=0.76,
-        help="Flood depth overlay opacity 0.0-1.0 so roads remain visible underneath (default: 0.76)",
+        help="Flood depth overlay opacity 0.0-1.0 so roads and NFHL zones remain visible underneath (default: 0.76)",
     )
     parser.add_argument(
         "--roads-gpkg",
         type=Path,
         default=None,
         help="Optional local OSM roads GeoPackage to burn onto the basemap",
+    )
+    parser.add_argument(
+        "--nfhl-gpkg",
+        type=Path,
+        default=None,
+        help="Optional HUC8 FEMA NFHL GeoPackage (e.g. nfhl_05080002.gpkg) with '100_year' and/or '500_year' layers",
+    )
+    parser.add_argument(
+        "--nfhl-opacity",
+        type=float,
+        default=0.12,
+        help="Fill opacity 0.02-0.85 for the semi-transparent FEMA NFHL flood hazard underlay (default: 0.12)",
     )
     parser.add_argument(
         "-w", "--workers", type=int, default=4, help="Threads for basemap tile fetch (default: 4)"
@@ -1219,6 +1457,8 @@ if __name__ == "__main__":
             vmax_user=args.vmax,
             colormap_name=args.colormap,
             roads_gpkg=args.roads_gpkg,
+            nfhl_gpkg=args.nfhl_gpkg,
+            nfhl_opacity=args.nfhl_opacity,
             workers=args.workers,
         )
     except ValueError as exc:
