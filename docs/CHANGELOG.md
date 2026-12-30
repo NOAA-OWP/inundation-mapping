@@ -1,6 +1,15 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.10.x.x - 2026-12-30 - [PR#1993](https://github.com/NOAA-OWP/inundation-mapping/pull/1993)
+
+Fixes a bug where inundation maps left out a whole branch if one catchment in it had an empty flow. Now only that catchment stays dry, like before v4.10.4.2.
+
+### Changes
+- `tools/inundation.py`: Uses a stage of 0 if the flow is empty.
+
+<br/>
+
 ## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
 
 This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 

@@ -759,8 +759,8 @@ def __subset_hydroTable_to_forecast(
                     sub_table.loc[:, 'stage'],
                 )
 
-            # add this interpolated stage to catchment stages dict
-            h = interpolated_stage[0]
+            # add this interpolated stage to catchment stages dict (0 if the flow is empty, so it stays dry)
+            h = np.nan_to_num(interpolated_stage[0])
 
             if process_int16:
                 catchmentStages_keys[i] = np.int16(str(hid)[4:])
