@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## v4.10.x.x - 2026-12-30 - [PR#xxxx](https://github.com/NOAA-OWP/inundation-mapping/pull/xxxx)
+## v4.10.x.x - 2026-12-30 - [PR#1993](https://github.com/NOAA-OWP/inundation-mapping/pull/1993)
 
 Fixes a bug where inundation maps left out a whole branch if one catchment in it had an empty flow. Now only that catchment stays dry, like before v4.10.4.2.
 
