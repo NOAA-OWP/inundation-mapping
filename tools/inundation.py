@@ -2,6 +2,8 @@
 
 import argparse
 import os
+import sys
+
 from contextlib import ExitStack
 from os.path import splitext
 from typing import List, Optional, Tuple, Union
@@ -140,6 +142,8 @@ def inundate(
     if hucs is None:
         assert not aggregate, "Pass HUCs file if aggregation is desired"
 
+    # print("checkpoint 1 - inundate")
+
     stack = ExitStack()
     # input rem
     if isinstance(rem, str):
@@ -173,6 +177,8 @@ def inundate(
     else:
         raise TypeError("Pass fiona collection or filepath for hucs")
 
+    # print("checkpoint 2 - inundate")
+
     depths_profile = rem.profile
     inundation_profile = catchments.profile
 
@@ -180,6 +186,8 @@ def inundate(
 
     # catchment stages dictionary
     if hydro_table is not None:
+        # print("checkpoint 3 - inundate")
+
         catchmentStagesDict, hucSet = __subset_hydroTable_to_forecast(
             hydro_table, forecast, subset_hucs, int_16, precalb_option
         )
@@ -187,6 +195,8 @@ def inundate(
         raise TypeError("Pass hydro table csv")
 
     if catchmentStagesDict is not None:
+        # print("checkpoint 4 - inundate")
+
         if src_table is not None:
             create_src_subset_csv(hydro_table, catchmentStagesDict, src_table)
 
@@ -207,6 +217,7 @@ def inundate(
         else:
             nodata = np.int32(inundation_profile['nodata'])
 
+        # print("checkpoint 5 - inundate")
         # make windows generator
         window_gen = __make_windows_generator(
             rem,
@@ -238,6 +249,8 @@ def inundate(
             inundation_polys += [future[2]]
 
     stack.close()
+
+    # print("checkpoint 6 - inundate")
 
     return inundation_rasters, depth_rasters, inundation_polys
 
@@ -604,7 +617,12 @@ def __subset_hydroTable_to_forecast(
         Numba catchment stages dictionary and list of hucs
 
     """
+    # func_name = sys._getframe(0).f_code.co_name
+    # print(f"+++++++++++++++++ inside inundation.py/{func_name} - ")
+
     if isinstance(hydroTable, str):
+        # print(f"hydrotable name is {hydroTable}")
+
         htable_req_cols = [
             'HUC',
             'feature_id',
@@ -642,9 +660,20 @@ def __subset_hydroTable_to_forecast(
     else:
         raise TypeError("Pass path to hydro-table csv or Pandas DataFrame")
 
+    # print(f"len of hydrotable in subset_hydro is {len(hydroTable)}")
+
+    # Dec 2026: In previous sets, the lake ID appears to have been an error and always had the value
+    # of the feature. In the new one.. it is now -999 (switched)
+    # hydroTable = hydroTable[
+    #     hydroTable["LakeID"] == -999
+    # ]  # Subset hydroTable to include only non-lake catchments.
+
     hydroTable = hydroTable[
-        hydroTable["LakeID"] == -999
+        hydroTable["LakeID"] != -999
     ]  # Subset hydroTable to include only non-lake catchments.
+
+
+    # print(f"len of hydrotable in subset_hydro after subset is {len(hydroTable)}")
 
     # raises error if hydroTable is empty due to all segments being lakes
     if hydroTable.empty:
@@ -694,12 +723,23 @@ def __subset_hydroTable_to_forecast(
             hydroTable = hydroTable.loc[mask]
 
     # join tables
+   
     try:
+        # TODO: Dec 2026: fix this process of a "if", then a try/except, then an "else"
+
+        # print("hydroTable schema before the join is")
+        # print(hydroTable.info())
+
         hydroTable = hydroTable.join(forecast, on=['feature_id'], how='inner')
+
+        # print("hydroTable schema after the join is")
+        # print(hydroTable.info())
+
     except AttributeError:
         raise NoForecastFound("No forecast value found for the passed feature_ids in the Hydro-Table")
 
     else:
+        # TODO: Dec 2026: fix this process of a "if", then a try/except, then an "else"
 
         # initialize dictionary
         catchmentStagesDict = (
