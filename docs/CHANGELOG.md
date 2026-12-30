@@ -1,7 +1,7 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
-## v4.10.x.x - 2026-12-29 - [PR#xxxx](https://github.com/NOAA-OWP/inundation-mapping/pull/xxxx)
+## v4.10.x.x - 2026-12-29 - [PR#1991](https://github.com/NOAA-OWP/inundation-mapping/pull/1991)
 
 Fixes a bug where catchments in a branch could get each other's rating curves. `nonmonotonic_src_adjustment.py` copied the rating curves from `src_full_crosswalked` to the hydroTable row by row, but since v4.10.0.0 the two files don't always have the catchments in the same order.
 
