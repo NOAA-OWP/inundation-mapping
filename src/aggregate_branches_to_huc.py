@@ -287,7 +287,7 @@ class HucDirectory(object):
         fimpact_df = pd.read_csv(fimpact_filename, engine="pyarrow")
         if fimpact_df.empty:
             logging.warning(
-                f"Possible Error: Branch {branch_id} : roads file exists for this branch but it is empty"
+                f"Branch {branch_id} : roads file exists for this branch but it is empty (perfectly fine)"
             )
             return
 
