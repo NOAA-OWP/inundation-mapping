@@ -16,7 +16,7 @@ import pandas as pd
 import seaborn as sns
 from tqdm import tqdm
 
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 
 
 sns.set_theme(style="whitegrid")
@@ -176,7 +176,7 @@ def variable_mannings_calc(
         ]  # create a copy of vmann modified discharge (used to track future changes)
         df_htable = pd.read_csv(
             htable_filename,
-            dtype={'HUC': str, 'last_updated': object, 'submitter': object, 'obs_source': object}
+            dtype={'HUC': str, 'last_updated': object, 'submitter': object, 'obs_source': object},
         )
 
         ## drop the previously modified discharge column to be replaced with updated version
@@ -449,13 +449,12 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
                     }
                     procs_list.append(args)
                 else:
-                    msg = (f"""
-                        HUC: {str(huc)} - branch id: {str(branch_id)}
-                        WARNING --> can not find required file (src_full_crosswalked_bankfull_*.csv 
-                           or hydroTable_*.csv) in the fim output dir: {str(branch_dir)}.
-                           branch likely failed earlier.
-                           --- skipping this branch!!!"""
-                    )
+                    msg = f"""
+            HUC: {str(huc)} - branch id: {str(branch_id)}
+            WARNING --> can not find required file (src_full_crosswalked_bankfull_*.csv
+                or hydroTable_*.csv) in the fim output dir: {str(branch_dir)}.
+                branch likely failed earlier.
+                --- skipping this branch!!!"""
                     logging.warning(msg)
 
             ## Pass huc procs_list to multiprocessing function
@@ -470,8 +469,7 @@ def run_prep(huc_dir, mann_n_table, output_suffix, branch_jobs, src_plot_option)
         logging.critical(traceback.format_exc())
         sys.exit(1)
     finally:
-        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files        
-   
+        cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
 
 if __name__ == '__main__':

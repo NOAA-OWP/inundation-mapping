@@ -1,7 +1,9 @@
 import os
 import shutil
 from pathlib import Path
+
 from whitebox import WhiteboxTools
+
 
 '''
 Whitebox can be finicky.
@@ -20,6 +22,7 @@ WHITEBOX_TO_TAUDEM_GRID_MAPPING = {
     4: 8,  # Southeast
 }
 
+
 def get_wbt(working_dir: str | Path) -> WhiteboxTools:
     """
     Whitebox by default shares a global folder at runtime. It uses its own temp files/folders
@@ -28,7 +31,7 @@ def get_wbt(working_dir: str | Path) -> WhiteboxTools:
     This function creates a whitebox object for usages, but also creates its own temp dir
     that can be used for each branch temp folder, or similar, avoiding collisions.
 
-    Note: It does not auto cleanup but the object or folders. 
+    Note: It does not auto cleanup but the object or folders.
     Ensure to call cleanup_wbt to cleanup up its temp folders and pointers.
 
     Returns a WhiteboxTools instance isolated to the given worker directory.
@@ -42,7 +45,7 @@ def get_wbt(working_dir: str | Path) -> WhiteboxTools:
     # Technically we do not need this as it is covered at the system_optimization.sh
     # global level via RAYON_NUM_THREADS=1, but this just helps makes it more explicit.
     wbt.set_max_procs(1)
-    
+
     local_wbt_dir = Path(os.path.join(working_dir, "wbt"))
     local_wbt_dir.mkdir(parents=True, exist_ok=True)
 

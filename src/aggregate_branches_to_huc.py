@@ -19,7 +19,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 from heal_bridges_osm import flow_lookup, flows_from_hydrotable
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 from utils.io import write_geodataframe
 from utils.shared_functions import get_huc_vars
 
@@ -30,136 +30,153 @@ warnings.simplefilter(action='ignore', category=FutureWarning)
 load_dotenv('/foss_fim/src/bash_variables.env')
 
 # Sets specific column types as overrides, but defaults to string on the rest
-USGS_DTYPES = defaultdict(lambda: "string", {
-    'feature_id': "Int64",
-    'HydroID': "Int64",
-    'dem_elevation': "Float32",
-    'dem_adj_elevation': "Float32",
-})
+USGS_DTYPES = defaultdict(
+    lambda: "string",
+    {'feature_id': "Int64", 'HydroID': "Int64", 'dem_elevation': "Float32", 'dem_adj_elevation': "Float32"},
+)
 
 # Sets specific column types as overrides, but defaults to string on the rest.
 # Only adding overrides to columns that have logic or specific forced type changes.
-HYDROTABLE_DTYPES = defaultdict(lambda: "string", {
-    'HydroID': "Int64",
-    'branch_id': "Int32",
-    'feature_id': "Int64",
-    'NextDownID': "Int64",
-    'order_': "Int16",
-    'Number of Cells': "Int32",
-    'SurfaceArea (m2)': "Float32",
-    'BedArea (m2)': "Float32",
-    'TopWidth (m)': "Float32",
-    'LENGTHKM': "Float32",
-    'AREASQKM': "Float32",
-    'WettedPerimeter (m)': "Float32",
-    'HydraulicRadius (m)': "Float32",
-    'WetArea (m2)': "Float32",
-    'Volume (m3)': "Float32",
-    'SLOPE': "Float32",
-    'ManningN': "Float32",
-    'stage': "Float32",
-    'default_discharge_cms': "Float32",
-    'default_Volume (m3)': "Float32",
-    'default_WetArea (m2)': "Float32",
-    'default_HydraulicRadius (m)': "Float32",
-    'default_ManningN': "Float32",
-    # 'calb_applied': "boolean",  # Let is come in a string
-    'precalb_discharge_cms': "Float32",
-    'calb_coef_usgs': "Float32",
-    'calb_coef_spatial': "Float32",
-    'calb_coef_final': "Float32",
-    # 'HUC': int,  # let it be a string and it will keep zero padding
-    # 'subdiv_applied': "boolean",  # Let is come in a string
-    'channel_n': "Float32",
-    'overbank_n': "Float32",
-    'subdiv_discharge_cms': "Float32",
-    'discharge_cms': "Float32",
-})
+HYDROTABLE_DTYPES = defaultdict(
+    lambda: "string",
+    {
+        'HydroID': "Int64",
+        'branch_id': "Int32",
+        'feature_id': "Int64",
+        'NextDownID': "Int64",
+        'order_': "Int16",
+        'Number of Cells': "Int32",
+        'SurfaceArea (m2)': "Float32",
+        'BedArea (m2)': "Float32",
+        'TopWidth (m)': "Float32",
+        'LENGTHKM': "Float32",
+        'AREASQKM': "Float32",
+        'WettedPerimeter (m)': "Float32",
+        'HydraulicRadius (m)': "Float32",
+        'WetArea (m2)': "Float32",
+        'Volume (m3)': "Float32",
+        'SLOPE': "Float32",
+        'ManningN': "Float32",
+        'stage': "Float32",
+        'default_discharge_cms': "Float32",
+        'default_Volume (m3)': "Float32",
+        'default_WetArea (m2)': "Float32",
+        'default_HydraulicRadius (m)': "Float32",
+        'default_ManningN': "Float32",
+        # 'calb_applied': "boolean",  # Let is come in a string
+        'precalb_discharge_cms': "Float32",
+        'calb_coef_usgs': "Float32",
+        'calb_coef_spatial': "Float32",
+        'calb_coef_final': "Float32",
+        # 'HUC': int,  # let it be a string and it will keep zero padding
+        # 'subdiv_applied': "boolean",  # Let is come in a string
+        'channel_n': "Float32",
+        'overbank_n': "Float32",
+        'subdiv_discharge_cms': "Float32",
+        'discharge_cms': "Float32",
+    },
+)
 
 # Sets specific column types as overrides, but defaults to string on the rest
 # Most of thes can likely be left at nullable string, unless we want to use logic on those columns here
-SRC_CROSSWALKED_DTYPES = defaultdict(lambda: "string", {
-    'branch_id': "Int32",
-    'HydroID': "Int64",
-    'feature_id': "Int64",
-    'Stage': "Float32",
-    'Number of Cells': "Int32",
-    'SurfaceArea (m2)': "Float32",
-    'BedArea (m2)': "Float32",
-    'Volume (m3)': "Float32",
-    'SLOPE': "Float32",
-    'LENGTHKM': "Float32",
-    'AREASQKM': "Float32",
-    'ManningN': "Float32",
-    'NextDownID': "Int64",
-    'order_': "Int16",
-    'TopWidth (m)': "Float32",
-    'WettedPerimeter (m)': "Float32",
-    'WetArea (m2)': "Float32",
-    'HydraulicRadius (m)': "Float32",
-    'Discharge (m3s-1)': "Float32",
-    'bankfull_flow': "Float32",
-    'Stage_bankfull': "Float32",
-    'BedArea_bankfull': "Float32",
-    'Volume_bankfull': "Float32",
-    'HRadius_bankfull': "Float32",
-    'SurfArea_bankfull': "Float32",
-    'Volume_chan (m3)': "Float32",
-    'BedArea_chan (m2)': "Float32",
-    'WettedPerimeter_chan (m)': "Float32",
-    'Volume_obank (m3)': "Float32",
-    'BedArea_obank (m2)': "Float32",
-    'WettedPerimeter_obank (m)': "Float32",
-    'channel_n': "Float32",
-    'overbank_n': "Float32",
-    # 'subdiv_applied': "boolean",   # Let is come in a string
-    'WetArea_chan (m2)': "Float32",
-    'HydraulicRadius_chan (m)': "Float32",
-    'Discharge_chan (m3s-1)': "Float32",
-    'Velocity_chan (m/s)': "Float32",
-    'WetArea_obank (m2)': "Float32",
-    'HydraulicRadius_obank (m)': "Float32",
-    'Discharge_obank (m3s-1)': "Float32",
-    'Velocity_obank (m/s)': "Float32",
-    'Discharge (m3s-1)_subdiv': "Float32",
-})
+SRC_CROSSWALKED_DTYPES = defaultdict(
+    lambda: "string",
+    {
+        'branch_id': "Int32",
+        'HydroID': "Int64",
+        'feature_id': "Int64",
+        'Stage': "Float32",
+        'Number of Cells': "Int32",
+        'SurfaceArea (m2)': "Float32",
+        'BedArea (m2)': "Float32",
+        'Volume (m3)': "Float32",
+        'SLOPE': "Float32",
+        'LENGTHKM': "Float32",
+        'AREASQKM': "Float32",
+        'ManningN': "Float32",
+        'NextDownID': "Int64",
+        'order_': "Int16",
+        'TopWidth (m)': "Float32",
+        'WettedPerimeter (m)': "Float32",
+        'WetArea (m2)': "Float32",
+        'HydraulicRadius (m)': "Float32",
+        'Discharge (m3s-1)': "Float32",
+        'bankfull_flow': "Float32",
+        'Stage_bankfull': "Float32",
+        'BedArea_bankfull': "Float32",
+        'Volume_bankfull': "Float32",
+        'HRadius_bankfull': "Float32",
+        'SurfArea_bankfull': "Float32",
+        'Volume_chan (m3)': "Float32",
+        'BedArea_chan (m2)': "Float32",
+        'WettedPerimeter_chan (m)': "Float32",
+        'Volume_obank (m3)': "Float32",
+        'BedArea_obank (m2)': "Float32",
+        'WettedPerimeter_obank (m)': "Float32",
+        'channel_n': "Float32",
+        'overbank_n': "Float32",
+        # 'subdiv_applied': "boolean",   # Let is come in a string
+        'WetArea_chan (m2)': "Float32",
+        'HydraulicRadius_chan (m)': "Float32",
+        'Discharge_chan (m3s-1)': "Float32",
+        'Velocity_chan (m/s)': "Float32",
+        'WetArea_obank (m2)': "Float32",
+        'HydraulicRadius_obank (m)': "Float32",
+        'Discharge_obank (m3s-1)': "Float32",
+        'Velocity_obank (m/s)': "Float32",
+        'Discharge (m3s-1)_subdiv': "Float32",
+    },
+)
 
 # Sets specific column types as overrides, but defaults to string on the rest
-RAS_DTYPES = defaultdict(lambda: "string", {
-    'feature_id': "Int64",
-    'HydroID': "Int64",
-    'dem_elevation': "Float32",
-    'dem_adj_elevation': "Float32",
-    'snap_distance': "Float32",
-})
+RAS_DTYPES = defaultdict(
+    lambda: "string",
+    {
+        'feature_id': "Int64",
+        'HydroID': "Int64",
+        'dem_elevation': "Float32",
+        'dem_adj_elevation': "Float32",
+        'snap_distance': "Float32",
+    },
+)
 
 # As this is being loaded by Parquet, it has to use the default dict a bit different
-BRIDGE_DTYPES = defaultdict(lambda: "string", {
-    'osmid': "Int64",
-    'threshold_hand': "Float32",
-    'threshold_hand_75': "Float32",
-    'feature_id': "Int64",
-    'HydroID': "Int64",
-    'mainstem': "Int32",
-#     'geometry': object,
-})
+BRIDGE_DTYPES = defaultdict(
+    lambda: "string",
+    {
+        'osmid': "Int64",
+        'threshold_hand': "Float32",
+        'threshold_hand_75': "Float32",
+        'feature_id': "Int64",
+        'HydroID': "Int64",
+        'mainstem': "Int32",
+        #     'geometry': object,
+    },
+)
 
 # Sets specific column types as overrides, but defaults to string on the rest
-ROAD_DTYPES = defaultdict(lambda: "string", {
-    'threshold_hand': "Float32",
-    'threshold_discharge': "Float32",
-    'threshold_hand_ft': "Float32",
-    'threshold_discharge_cfs': "Float32",
-})
+ROAD_DTYPES = defaultdict(
+    lambda: "string",
+    {
+        'threshold_hand': "Float32",
+        'threshold_discharge': "Float32",
+        'threshold_hand_ft': "Float32",
+        'threshold_discharge_cfs': "Float32",
+    },
+)
 
 # Sets specific column types as overrides, but defaults to string on the rest
-BUILDING_DTYPES = defaultdict(lambda: "string", {
-    'HEIGHT': "Float32",
-    'threshold_hand': "Float32",
-    'threshold_discharge': "Float32",
-    'threshold_hand_ft': "Float32",
-    'threshold_discharge_cfs': "Float32",
-})
+BUILDING_DTYPES = defaultdict(
+    lambda: "string",
+    {
+        'HEIGHT': "Float32",
+        'threshold_hand': "Float32",
+        'threshold_discharge': "Float32",
+        'threshold_hand_ft': "Float32",
+        'threshold_discharge_cfs': "Float32",
+    },
+)
+
 
 class HucDirectory(object):
 
@@ -189,7 +206,7 @@ class HucDirectory(object):
         if os.path.isfile(htable_path):
             is_valid = True
         return is_valid
-    
+
     # Might not even need this anymore after we bolt in a new load pattern.
     def iter_branches(self):
         for branch in sorted(os.listdir(join(self.huc_dir_path, 'branches'))):
@@ -198,18 +215,19 @@ class HucDirectory(object):
             # and likely failed along the way.
             if not self._is_branch_valid(branch_path, branch):
                 continue
-            yield (branch, branch_path)        
+            yield (branch, branch_path)
 
     def load_hydrotables(self, branch_path, branch_id):
         # Note: We already validated that this file exists for this branch
         logging.debug(f"Branch {branch_id} : loading branch hydrotable")
 
         branch_hydrotable_filename = join(branch_path, f'hydroTable_{branch_id}.csv')
-        branch_hydrotable_df = pd.read_csv(branch_hydrotable_filename, dtype=HYDROTABLE_DTYPES,
-                                           engine="pyarrow", dtype_backend="pyarrow")
+        branch_hydrotable_df = pd.read_csv(
+            branch_hydrotable_filename, dtype=HYDROTABLE_DTYPES, engine="pyarrow", dtype_backend="pyarrow"
+        )
         if branch_hydrotable_df.empty:
             raise ValueError(f"Branch {branch_id} hydrotable should not be empty")
-        
+
         # Pre-sort as it helps with performance on filtering and lambdas later
         branch_hydrotable_df = branch_hydrotable_df.sort_values(by=["HydroID", "feature_id", "stage"])
 
@@ -317,7 +335,7 @@ class HucDirectory(object):
             self.road_fimpact_dfs.append(fimpact_df)
         else:
             logging.debug(f"Branch {branch_id} : There is no road data to process after filtering threshold")
-    
+
     def aggregate_building_fimpacts(self, branch_path, branch_id, hydrotable):
         # logging.debug(f"buildings for {branch_id} - start")
         fimpact_filename = join(branch_path, f'buildings_fimpact_{branch_id}.csv')
@@ -387,7 +405,9 @@ class HucDirectory(object):
             # self.building_fimpact_dfs = pd.concat([self.building_fimpact_dfs, fimpact_df])
             self.building_fimpact_dfs.append(fimpact_df)
         else:
-            logging.debug(f"Branch {branch_id} : There is no building data to process after filtering threshold")
+            logging.debug(
+                f"Branch {branch_id} : There is no building data to process after filtering threshold"
+            )
 
     def agg_function(
         self,
@@ -681,7 +701,7 @@ def aggregate_by_huc(
         os.makedirs(log_dir)
     # log_file = setup_file_logger(log_dir, log_file_name)
     # print(f"Aggregate branches to huc logs saved to {log_file}")
-    setup_file_logger(log_dir, log_file_prefix)    
+    setup_file_logger(log_dir, log_file_prefix)
 
     overall_start_dt = datetime.now(dt.timezone.utc)
     logging.debug(f"Agg branches to huc Started: {overall_start_dt.strftime("%m/%d/%Y %H:%M:%S")}")

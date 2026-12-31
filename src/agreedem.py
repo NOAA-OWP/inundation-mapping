@@ -9,6 +9,7 @@ import rasterio
 import src.utils.wbt as wt
 from src.utils.fim_enums import FIM_exit_codes
 
+
 def agreedem(
     rivers_raster,
     dem,
@@ -242,7 +243,9 @@ def agreedem(
                                 )
 
                                 vectallo_data_window = np.where(
-                                    vectallo_data_window == -32768.0, elev_data_window - 10, vectallo_data_window
+                                    vectallo_data_window == -32768.0,
+                                    elev_data_window - 10,
+                                    vectallo_data_window,
                                 )
 
                                 river_raw_data_window = river_raw_data_window.astype(np.float32)
@@ -288,7 +291,9 @@ def agreedem(
 
                                 # Merge sharp drop grid with smoelev grid. Then apply the same
                                 # NODATA mask as original elevation grid.
-                                elevgrid_window = np.where(river_data_window == 0, smoelev_window, shagrid_window)
+                                elevgrid_window = np.where(
+                                    river_data_window == 0, smoelev_window, shagrid_window
+                                )
                                 agree_dem_window = np.where(
                                     elev_mask_window == True, elevgrid_window, dem_profile['nodata']
                                 )

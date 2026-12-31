@@ -3,10 +3,10 @@
 import argparse
 import glob
 import os
-
 from pathlib import Path
 
 import pandas as pd
+
 
 def combine_crosswalk_tables(data_directory, output_filename):
     """
@@ -14,8 +14,11 @@ def combine_crosswalk_tables(data_directory, output_filename):
         HUC, BranchID, HydroID, feature_id, and LakeID
     """
 
+    # TODO: Dec 2026: What if there is another copy of the hydrotable such as hydrotable_precal_*.csv?
+    # Consider making a variant or updateing the shared_functions.get_valid_branch_ht_paths_per_huc
+    # which is new functionality and would need small adjust or something similar, but help with standarization
+    # It already has the successful.txt test in it.
     file_list = sorted(glob.glob(os.path.join(data_directory, '*', 'branches', '*', 'hydroTable_*.csv')))
-    # TODO: what if there is another copy of the hydrotable such as hydrotable_precal_*.csv?
 
     dfs = []
     for filename in file_list:
@@ -49,7 +52,7 @@ def combine_crosswalk_tables(data_directory, output_filename):
 
         df.to_csv(output_filename, index=False)
     else:
-        print(f'There are no valid hydrotables to combine is missing.')
+        print('There are no valid hydrotables to combine is missing.')
 
 
 if __name__ == '__main__':

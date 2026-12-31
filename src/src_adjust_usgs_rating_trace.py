@@ -4,14 +4,13 @@ import logging
 import os
 import sys
 import traceback
-
 from multiprocessing import Pool
 from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 from src_roughness_optimization import update_rating_curve
 from tools.tools_shared_functions import filter_usgs_by_acceptance_criteria
 from utils.shared_functions import check_file_age
@@ -64,7 +63,7 @@ def create_usgs_rating_database(
     col_usgs = ["location_id", "flow", "stage", "elevation_navd88"]
     # usgs_rc_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
     usgs_rc_df = pd.read_csv(
-        usgs_rc_filepath, dtype={'location_id': "string"}, usecols=col_usgs,
+        usgs_rc_filepath, dtype={'location_id': "string"}, usecols=col_usgs
     )  # , nrows=30000)
 
     # usgs_sites_filepath has multi-line cells in it somewhere, so we can not load it using pyarrow as it will error
@@ -220,7 +219,7 @@ def create_usgs_rating_database(
     final_df.to_csv(os.path.join(log_dir, "usgs_rc_nwm_recurr.csv"), index=False)
     logging.debug("Saving usgs_rc_nwm_recurr.csv")
 
-    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')    
+    loc_id_df = final_df.groupby(['location_id']).size().reset_index(name='count')
     logging.debug(f'-- Total entries per USGS gage location --> {len(loc_id_df)}')
     # logging.debug(loc_id_df.to_string())
 
@@ -499,14 +498,13 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
     huc = os.path.basename(os.path.normpath(huc_dir))
 
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
-    begin_time = dt.datetime.now()
     # Create log file for processing records
     log_file_prefix = "usgs_rc_src_adjust"
     setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start USGS rating curve adj")
     # print(f"Logs will be saved to {log_file_path}")
 
-    try:    
+    try:
 
         # It is fine that it is a hardcoded name.
         # It will always be this name at the huc level and fine if it does not exist
@@ -514,20 +512,22 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
         print(os.path.join(huc_dir, csv_name))
         if not os.path.exists(os.path.join(huc_dir, csv_name)):
             logging.info(f'Skipping... No USGS calibration points exist (usgs_elev_table.csv) for huc {huc}')
-            cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
             return
 
         logging.debug('Reading USGS gage HAND elevation from usgs_elev_table.csv file...')
         usgs_elev_df = pd.read_csv(
-            os.path.join(huc_dir, csv_name), dtype={'location_id': "string",
-                                                    'levpa_id': "string",
-                                                    'nws_data_huc': "string",
-                                                    'usgs_data_huc': "string"}, engine="pyarrow"
+            os.path.join(huc_dir, csv_name),
+            dtype={
+                'location_id': "string",
+                'levpa_id': "string",
+                'nws_data_huc': "string",
+                'usgs_data_huc': "string",
+            },
+            engine="pyarrow",
         )
 
         if usgs_elev_df.empty:
             logging.warning(f"WARNING: usgs_elev_table.csv for {huc} is empty")
-            cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
             return
         else:
             print('This may take a few minutes...')
@@ -542,17 +542,11 @@ def run_prep(huc_dir, usgs_rc_filepath, usgs_sites_filepath, nwm_recurr_filepath
                     "Check log_usgs_rc_database.log for details. Skipping USGS rating curve adjustments."
                 )
                 logging.warning(warn_msg)
-                cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
                 return
 
             else:
                 # Create huc proc_list for multiprocessing and execute the update_rating_curve function
                 branch_proc_list(usgs_df, huc_dir, is_debug, branch_jobs)
-
-    # # Record run time and close log file
-    # tot_run_time = dt.datetime.now() - begin_time
-    # logging.debug('TOTAL RUN TIME: ' + str(tot_run_time))
-    # cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files
 
     except Exception:
         logging.critical("-----------------------")

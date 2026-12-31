@@ -13,7 +13,8 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
+
 
 #################################
 # TODO: July 4, 2026:  In the event of an exception, the log file will not exist
@@ -65,7 +66,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
     # Load wbd and use it as a mask to pull the bathymetry data
     # fim_huc_dir = join(fim_dir, huc)
     wbd8_clp = gpd.read_file(join(huc_dir, 'wbd8_clp.gpkg'), engine="pyogrio", use_arrow=True)
-    
+
     if not os.path.isfile(bathy_file_ehydro):
         raise FileNotFoundError(bathy_file_ehydro)
 
@@ -82,7 +83,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         src_full = join(huc_dir, 'branches', str(branch), f'src_full_crosswalked_{branch}.csv')
         if os.path.isfile(src_full):
             src_all_branches.append(src_full)
-    
+
     # pd.set_option("display.max_rows", 2000)
     # pd.set_option("display.max_columns", None)
     # pd.set_option("display.width", 200)
@@ -114,8 +115,10 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # If there's more than one survey for a single feature_id in the bathy data:
         # take the ohrfc value first, then the mean of all availabe ehydro values.
         except pd.errors.MergeError:
-            logging.warning(f"  Branch: {branch} - pd.errors.MergeError exception found."
-                " PS.. do we need to check something to avoid an exception?")
+            logging.warning(
+                f"  Branch: {branch} - pd.errors.MergeError exception found."
+                " PS.. do we need to check something to avoid an exception?"
+            )
             reconciled_bathy_data = (
                 bathy_data[
                     ['feature_id', 'missing_xs_area_m2', 'missing_wet_perimeter_m', 'Bathymetry_source']
@@ -137,7 +140,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # if ~src_df['Bathymetry_source'].any(axis=None):
         #     log_text += '    No matching feature_ids in this branch\n'
         #     continue
-        
+
         src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0)
         src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0)
 
@@ -176,6 +179,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         # Write src back to file
         # src_df = src_df.drop_duplicates(subset=['HydroID', 'Stage'], keep='first').reset_index(drop=True)
         src_df.to_csv(src_branch_crosswalk_path, index=False)
+
 
 # -------------------------------------------------------
 # Adjusting synthetic rating curves using 'AI-based' bathymetry data
@@ -266,7 +270,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
         src_name = os.path.basename(src_branch_crosswwalk_path)
         branch = src_name.split(".")[0].split("_")[-1]
         logging.debug(f"  Branch: {branch} - started processing for AI")
-       # print(src_df.loc[~src_df['Bathymetry_source'].isna()]['Bathymetry_source'])        
+        # print(src_df.loc[~src_df['Bathymetry_source'].isna()]['Bathymetry_source'])
         src_df = pd.read_csv(src_branch_crosswwalk_path)
 
         # Merge in missing ai bathy data and fill Nans
@@ -408,7 +412,9 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
 
 # --------------------------------------------------------
 # Apply src_adjustment_for_bathymetry
-def apply_src_adjustment_for_bathymetry(huc_dir, huc, strm_order, bathy_file_ehydro, bathy_file_aibased, ai_toggle):
+def apply_src_adjustment_for_bathymetry(
+    huc_dir, huc, strm_order, bathy_file_ehydro, bathy_file_aibased, ai_toggle
+):
     """
     Function for applying both eHydro & AI-based bathymetry adjustment to synthetic rating curves.
 
@@ -434,16 +440,21 @@ def apply_src_adjustment_for_bathymetry(huc_dir, huc, strm_order, bathy_file_ehy
             if os.path.exists(bathy_file_aibased):
                 correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibased)  # , ai_toggle
             else:
-                logging.info(f'AI-based bathymetry file does not exist for huc : {huc} - {bathy_file_aibased}')
+                logging.info(
+                    f'AI-based bathymetry file does not exist for huc : {huc} - {bathy_file_aibased}'
+                )
 
         # except Exception as ex:
         except Exception:
             # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
             # Then it can be scanned in the error system based on solely the "tee" file
-            logging.error(f"An error has occurred while applying AI-based bathy rating curve adj for huc {huc}")
+            logging.error(
+                f"An error has occurred while applying AI-based bathy rating curve adj for huc {huc}"
+            )
             logging.error(traceback.format_exc())
             # raise  # Yes.. re-raise to stop downstream processing
             sys.exit(1)
+
 
 # -------------------------------------------------------
 def process_bathy_adjustment(
@@ -480,13 +491,15 @@ def process_bathy_adjustment(
     setup_file_logger(log_dir, log_file_prefix)
     logging.debug("Start bathmetric adjustments")
     logging.debug("")
-    begin_time = dt.datetime.now(dt.timezone.utc)    
+    begin_time = dt.datetime.now(dt.timezone.utc)
 
     # Exit program if the bathymetric data doesn't exist
     if ai_toggle == 1:
         if not all([os.path.exists(bathy_file_ehydro), os.path.exists(bathy_file_aibased)]):
-            logging.warning(f"The input bathymetry files {bathy_file_ehydro} and {bathy_file_aibased}"
-                         " do not exist. Exiting...")
+            logging.warning(
+                f"The input bathymetry files {bathy_file_ehydro} and {bathy_file_aibased}"
+                " do not exist. Exiting..."
+            )
             sys.exit(0)
     else:
         if not os.path.exists(bathy_file_ehydro):
@@ -499,13 +512,15 @@ def process_bathy_adjustment(
     # get hucnumber
     huc = os.path.basename(os.path.normpath(huc_dir))
 
-    apply_src_adjustment_for_bathymetry(huc_dir, huc, strm_order, bathy_file_ehydro, bathy_file_aibased, ai_toggle)
-    
+    apply_src_adjustment_for_bathymetry(
+        huc_dir, huc, strm_order, bathy_file_ehydro, bathy_file_aibased, ai_toggle
+    )
+
     logging.debug("End bathymetric adjustments")
 
     end_time = dt.datetime.now(dt.timezone.utc)
     logging.debug(f'END TIME: {end_time}')
-    tot_run_time = end_time - begin_time    
+    tot_run_time = end_time - begin_time
     logging.debug('DURATION: ' + str(tot_run_time).split('.')[0])
 
     cleanup_log_error_warnings_files(log_dir, log_file_prefix)  # removes empty error/warning files

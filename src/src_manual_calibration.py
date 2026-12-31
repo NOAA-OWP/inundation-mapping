@@ -97,8 +97,8 @@ def manual_calibration(huc_dir: str, calibration_file: str):
     if os.path.exists(calibration_file):
         manual_calib_df = pd.read_csv(
             calibration_file,
-            usecols=['HUC8', 'feature_id', 'calb_coef_manual'],            
-            dtype={'HUC8': 'string', 'feature_id': int, 'calb_coef_manual': float}
+            usecols=['HUC8', 'feature_id', 'calb_coef_manual'],
+            dtype={'HUC8': 'string', 'feature_id': int, 'calb_coef_manual': float},
         )
 
         if "Unnamed: 0" in manual_calib_df:
@@ -109,7 +109,7 @@ def manual_calibration(huc_dir: str, calibration_file: str):
             calib_hucs = manual_calib_df['HUC8'].unique()
             hucs = np.intersect1d(np.array([hucNumber]), calib_hucs)
 
-            huc_branches_dir = os.path.join(huc_dir, 'branches')
+            # huc_branches_dir = os.path.join(huc_dir, 'branches')
             for huc in hucs:
                 if huc in calib_hucs:
                     print(f'Updating hydrotable for {huc}')

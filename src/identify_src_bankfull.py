@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 
 
 sns.set_theme(style="whitegrid")
@@ -317,7 +317,6 @@ def multi_process(procs_list, branch_jobs):
                     logging.warning(item)  # Note.. debug (log file only, not screen) type
                 else:
                     logging.debug(item)
-
 
     logging.debug("Log files updated for MP")
 

@@ -6,16 +6,16 @@ import logging
 import os
 import sys
 import traceback
-
 from multiprocessing import Pool
 from pathlib import Path
 
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 from src_roughness_optimization import update_rating_curve
 from utils.shared_functions import check_file_age
 from utils.shared_variables import DOWNSTREAM_THRESHOLD
+
 
 pd.set_option("display.max_rows", 500)
 pd.set_option("display.max_columns", None)
@@ -328,7 +328,8 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
     ## Create output dir for log and ras2fim rc database
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_prefix = "ras2fim_rc_src_adjust"
-    log_file_path = setup_file_logger(log_dir, log_file_prefix)
+    # log_file_path = setup_file_logger(log_dir, log_file_prefix)
+    setup_file_logger(log_dir, log_file_prefix)
     # logging.info("Start src adjust ras2fim rating")
     # print(f"Logs will be saved to {log_file_path}")
     huc = os.path.basename(os.path.normpath(huc_dir))
@@ -351,11 +352,13 @@ def run_prep(huc_dir, ras_rc_filename, nwm_recurr_filepath, is_debug, branch_job
         logging.debug('Reading RAS2FIM point loc HAND elevation from ras_elev_table csv file...')
         ras_elev_df = pd.read_csv(
             ras_elev_path,
-            dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object}
+            dtype={'HUC8': object, 'location_id': object, 'feature_id': int, 'levpa_id': object},
         )
 
         if ras_elev_df is None:
-            warn_err = 'WARNING: ras_elev_df not created - check that ' + csv_elev + ' files exist in huc_dir!'
+            warn_err = (
+                'WARNING: ras_elev_df not created - check that ' + csv_elev + ' files exist in huc_dir!'
+            )
             logging.warning(warn_err)
             return
 

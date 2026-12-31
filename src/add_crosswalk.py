@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import sys
-
 from pathlib import Path
 
 import geopandas as gpd
@@ -528,7 +527,9 @@ def add_crosswalk(
     # I want to put the word initial_  in front of it as there are some queries around the system
     # that look for Hydrotable_*.csv  (or similar) and we do not want this file included or edit later.
     file_name_prefix = Path(output_hydro_table_fileName).stem.split("_", 1)[0]
-    crosswalk_htable_filename = output_hydro_table_fileName.replace(file_name_prefix, f"initial_{file_name_prefix}")
+    crosswalk_htable_filename = output_hydro_table_fileName.replace(
+        file_name_prefix, f"initial_{file_name_prefix}"
+    )
     output_hydro_table.to_csv(crosswalk_htable_filename, index=False)
 
     with open(output_src_json_fileName, 'w') as f:

@@ -11,8 +11,8 @@ import rasterio
 from rasterstats import zonal_stats
 
 import src.utils.wbt as wt
-
 from src.utils.io import write_geodataframe
+
 
 # Set wbt envs
 # wbt = whitebox.WhiteboxTools()
@@ -38,7 +38,9 @@ To use this script with eHydro data you will need to create a tif file from the 
 """
 
 
-def preprocessing_ehydro(tif, bathy_bounds, survey_gdb, output_bathy_file, min_depth_threshold, survey_source):
+def preprocessing_ehydro(
+    tif, bathy_bounds, survey_gdb, output_bathy_file, min_depth_threshold, survey_source
+):
     """Function for calculating missing reach averaged cross sectional
     area and wetted perimeter by NWM feature_id.
 
@@ -202,7 +204,7 @@ def process_directory(
     working_folder = obj_bathy_file.parent
 
     try:
-        
+
         # Set local wbt env
         wbt = wt.get_wbt(working_folder)
 
@@ -229,7 +231,7 @@ def process_directory(
     finally:
         # if wbt is not None and is_debug is False:
         if wbt is not None:
-            wt.cleanup_wbt(wbt, working_folder)            
+            wt.cleanup_wbt(wbt, working_folder)
 
 
 if __name__ == '__main__':
@@ -289,5 +291,3 @@ if __name__ == '__main__':
     print("Batch processing complete :)")
     os.remove(os.path.join(os.path.dirname(input_dir), 'bathy_m.tif'))
     os.remove(os.path.join(os.path.dirname(input_dir), 'bathy_slope.tif'))
-
-    

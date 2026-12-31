@@ -2,14 +2,12 @@
 
 import argparse
 import os
-
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio as rio
-
 from rasterio.mask import mask
 from shapely.geometry import mapping
 
@@ -19,6 +17,7 @@ import src.utils.wbt as wt
 # Set wbt envs
 # wbt = whitebox.WhiteboxTools()
 wbt = None
+
 
 def adjust_floodplains(
     input_file: str,
@@ -149,7 +148,9 @@ def adjust_floodplains(
                 fema_flood_zones_availability_mask = None
                 # Read combined layer if it exists
                 if 'combined' in nfhl_layers:
-                    fema_flood_zones_availability_mask = gpd.read_file(fema_flood_zones_file, layer='combined')
+                    fema_flood_zones_availability_mask = gpd.read_file(
+                        fema_flood_zones_file, layer='combined'
+                    )
 
                 # Mask out areas inside the FEMA flood zone availability
                 if 'availability' in nfhl_layers:
@@ -227,7 +228,8 @@ def adjust_floodplains(
     finally:
         # if wbt is not None and is_debug is False:
         if wbt is not None:
-            wt.cleanup_wbt(wbt, working_folder)  
+            wt.cleanup_wbt(wbt, working_folder)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Adjust floodplains')

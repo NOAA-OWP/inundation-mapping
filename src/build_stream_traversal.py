@@ -36,6 +36,7 @@ Required Arguments:
 # to_node = "To_Node"
 # next_down_id = "NextDownID"
 
+
 class build_stream_traversal_columns(object):
     '''Tool class for updating the next down IDs of stream features.'''
 

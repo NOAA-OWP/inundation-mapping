@@ -2,7 +2,6 @@
 import argparse
 import os
 import sys
-
 from contextlib import ExitStack
 from os.path import splitext
 from typing import List, Optional, Tuple, Union
@@ -684,7 +683,7 @@ def __subset_hydroTable_to_forecast(
                     'submitter': object,
                     'obs_source': object,
                 },
-                usecols=htable_req_cols
+                usecols=htable_req_cols,
             )
         elif file_ext == "feather":
             hydroTable = pd.read_feather(hydroTable, columns=htable_req_cols)
@@ -707,7 +706,6 @@ def __subset_hydroTable_to_forecast(
     hydroTable = hydroTable[
         hydroTable["LakeID"] != -999
     ]  # Subset hydroTable to include only non-lake catchments.
-
 
     # print(f"len of hydrotable in subset_hydro after subset is {len(hydroTable)}")
 
@@ -759,7 +757,7 @@ def __subset_hydroTable_to_forecast(
             hydroTable = hydroTable.loc[mask]
 
     # join tables
-   
+
     try:
         # TODO: Dec 2026: fix this process of a "if", then a try/except, then an "else"
 
@@ -879,8 +877,8 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
     # with mismatched lengths is deprecated
     # src_df = pd.DataFrame.from_dict(catchmentStagesDict, orient='index')
 
-    # Retest this new merge conflict. 
-#     src_df = pd.DataFrame({'HydroID': catchmentStagesDict[0], 'stage_inund': catchmentStagesDict[1]})    
+    # Retest this new merge conflict.
+    #     src_df = pd.DataFrame({'HydroID': catchmentStagesDict[0], 'stage_inund': catchmentStagesDict[1]})
 
     max_len = max((len(v) for v in catchmentStagesDict.values()), default=0)
     padded_dict = {k: list(v) + [np.nan] * (max_len - len(v)) for k, v in catchmentStagesDict.items()}
@@ -900,7 +898,7 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
             'submitter': object,
             'obs_source': object,
         },
-        usecols=htable_req_cols
+        usecols=htable_req_cols,
     )
     df_htable = df_htable.merge(src_df, how='left', on='HydroID')
     df_htable['find_match'] = (df_htable['stage'] - df_htable['stage_inund']).abs()

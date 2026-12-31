@@ -4,13 +4,14 @@ import glob
 import inspect
 import logging
 import os
+
 # import pathlib
 import re
 import shutil
+
 # import sys
 import threading
 import traceback
-
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -34,9 +35,9 @@ _LOGGER_REGISTRY = {}
 gp.options.io_engine = "pyogrio"
 
 
-
 # #################################
 # log file tools
+
 
 # This one is a standard Python logger, NOT MEANT for multi-proc
 # def setup_file_logger(log_file_path):
@@ -362,17 +363,17 @@ def rollup_log_files(src_file, trg_file, remove_old_src_file=True):
 
     return True
 
+
 # Many scripts now use the logging functions above. Naturally, those create log files
 # but our loggers also create a "warning" and "error" files, which duplicate some log messages
 # that are warning type into a warning file and errors/criticals into an error type.
 # But, if a script ends up with no error files or warning files, we are left with a bunch of empty
 # warnings and error files. This removes them if they are empty.
 def cleanup_log_error_warnings_files(log_file_dir, log_file_name_prefix):
-
     '''
     Processing: Using the log file dir, and the log_prefix, search out is related "warnings" and "errors"
     files and remove them if they are not empty.
-    
+
     ie) setup_file_logger("/ouputs/mylogs", "pull_osm_bridges")
         The log name becomes "/outputs/mylogs/pull_osm_bridges_20250925_1842.log"
         It also creates two more files:
@@ -921,6 +922,7 @@ def search_concat_huc_csvs(directory_path, pattern, is_recursive=True):
 
     return csv_df_list
 
+
 # -----------------------------------------------------------
 def get_valid_branch_ids(huc_folder):
     """
@@ -937,13 +939,16 @@ def get_valid_branch_ids(huc_folder):
     huc_folder = Path(huc_folder)
     target_filename = "successful.txt"
 
-    valid_branches = sorted({
-        file_path.parent.name
-        for file_path in huc_folder.rglob(target_filename)
-        if "branches" in file_path.parent.parts    
-    })
+    valid_branches = sorted(
+        {
+            file_path.parent.name
+            for file_path in huc_folder.rglob(target_filename)
+            if "branches" in file_path.parent.parts
+        }
+    )
 
     return valid_branches
+
 
 # -----------------------------------------------------------
 def get_valid_branch_ht_paths_per_huc(huc_folder):
@@ -963,11 +968,16 @@ def get_valid_branch_ht_paths_per_huc(huc_folder):
     # Now we put it back together to make a full path.
     # get_valid_branch_ids is used in other places that did not want a path.
     valid_branch_ids = get_valid_branch_ids(huc_folder)
-    ht_branch_files = [os.path.join(huc_folder, "branches", branch_id, f"hydroTable_{branch_id}.csv")
-                        for branch_id in valid_branch_ids]
-    
+    ht_branch_files = [
+        os.path.join(huc_folder, "branches", branch_id, f"hydroTable_{branch_id}.csv")
+        for branch_id in valid_branch_ids
+    ]
+
+    # TODO: Dec 2026: Needs the test added for a "successful.txt" file existing (new functionality)
+
     return ht_branch_files
-    
+
+
 # -----------------------------------------------------------
 def progress_bar_handler(executor_dict, desc):
     for future in tqdm(as_completed(executor_dict), total=len(executor_dict), desc=desc):

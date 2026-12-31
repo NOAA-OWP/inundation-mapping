@@ -3,8 +3,6 @@ import argparse
 # import glob
 import os
 import re
-# import shutil
-# import sys
 
 import geopandas as gpd
 import numpy as np
@@ -17,6 +15,10 @@ from rasterio.warp import Resampling, reproject
 from rasterstats import zonal_stats
 
 from utils.io import write_geodataframe
+
+
+# import shutil
+# import sys
 
 
 # Debugging

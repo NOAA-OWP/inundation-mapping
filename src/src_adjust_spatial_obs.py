@@ -6,7 +6,6 @@ import logging
 import os
 import sys
 import traceback
-
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -16,7 +15,7 @@ import rasterio
 from dotenv import load_dotenv
 
 import utils.shared_variables as sv
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 from src_roughness_optimization import update_rating_curve
 from utils.io import write_geodataframe
 
@@ -362,12 +361,14 @@ def run_prep(huc_dir, is_debug, ds_thresh_override, branch_jobs):
             logging.warning(msg)
             downstream_theshold = float(ds_thresh_override)
 
-        logging.debug(f"""
+        logging.debug(
+            f"""
             Parameter Values:
                 DOWNSTREAM_THRESHOLD = {str(downstream_theshold)}
                 ROUGHNESS_MIN_THRESH = {str(sv.ROUGHNESS_MIN_THRESH)}
                 ROUGHNESS_MAX_THRESH = {str(sv.ROUGHNESS_MAX_THRESH)}
-        """)
+        """
+        )
 
         ingest_points_layer(huc_dir, branch_jobs, is_debug)
 

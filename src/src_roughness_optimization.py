@@ -104,7 +104,7 @@ def update_rating_curve(
     log_text = []
     in_error = False
 
-    msg = (f'Processing {str(source_tag)} calibration for huc --> {str(huc)} - branch id: {str(branch_id)}')
+    msg = f'Processing {str(source_tag)} calibration for huc --> {str(huc)} - branch id: {str(branch_id)}'
     log_text.append(msg)
 
     try:
@@ -131,7 +131,7 @@ def update_rating_curve(
 
         df_htable = pd.read_csv(
             htable_path,
-            dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object}
+            dtype={'HUC': object, 'last_updated': object, 'submitter': object, 'obs_source': object},
         )
 
         # from datetime import datetime, timezone
@@ -140,103 +140,95 @@ def update_rating_curve(
         # df_htable.to_csv(temp_name)
         # print(f"saving {temp_name}")
 
-
         # temp_df_nvalues_name = htable_path.replace(".csv", f"_{source_tag}_df_nvalues_{file_dt_string}.csv")
         # df_nvalues.to_csv(temp_df_nvalues_name)
         # print(f"saving {temp_df_nvalues_name}")
 
-        
         df_prev_adj = pd.DataFrame()  # initialize empty df for populating/checking later
 
         # Map new column names to their values or functions
         # When we assign them shortly, they will only add these columns if they do not exist
         # Likely will all already exist from add_crosswalk.
-#         new_cols = {
-#             'precalb_discharge_cms' : pd.NA,
-#             'calb_applied' : False,
-#             'last_updated' : pd.NA,
-#             'submitter' : pd.NA,
-#             'obs_source' : pd.NA,
-#             'calb_coef_usgs' : pd.NA,
-#             'calb_coef_spatial' : pd.NA,
-#             'calb_coef_final' : pd.NA,
-#         }        
-#         missing_cols = {k: v for k, v in new_cols.items() if k not in df_htable.columns}
-#         df_htable = df_htable.assign(**missing_cols)
-        
-#         # Returns True if at least one cell has a real value; False if all are null or empty
-#         any_nulls_or_empty = df_htable['precalb_discharge_cms'].notna().any()
-#         # any_empty_strings = df_htable['precalb_discharge_cms'].astype(str).str != ''
-#         # precalb_discharge_cms_has_a_value = df_htable['precalb_discharge_cms'].notna() & (
-#         #                                    df_htable['precalb_discharge_cms'].astype(str).str != '')
-#         # precalb_discharge_cms_has_a_value = any_nulls | any_empty_strings
+        #         new_cols = {
+        #             'precalb_discharge_cms' : pd.NA,
+        #             'calb_applied' : False,
+        #             'last_updated' : pd.NA,
+        #             'submitter' : pd.NA,
+        #             'obs_source' : pd.NA,
+        #             'calb_coef_usgs' : pd.NA,
+        #             'calb_coef_spatial' : pd.NA,
+        #             'calb_coef_final' : pd.NA,
+        #         }
+        #         missing_cols = {k: v for k, v in new_cols.items() if k not in df_htable.columns}
+        #         df_htable = df_htable.assign(**missing_cols)
 
-#         # If precalb_discharge_cms_has_a_value has any nulls / empty, then copy discharge_cms
-#         # to precalb_discharge_cms, else copy 
-#         # if not precalb_discharge_cms_has_a_value:
-#         #if not any_nulls_or_empty:
-        
+        #         # Returns True if at least one cell has a real value; False if all are null or empty
+        #         any_nulls_or_empty = df_htable['precalb_discharge_cms'].notna().any()
+        #         # any_empty_strings = df_htable['precalb_discharge_cms'].astype(str).str != ''
+        #         # precalb_discharge_cms_has_a_value = df_htable['precalb_discharge_cms'].notna() & (
+        #         #                                    df_htable['precalb_discharge_cms'].astype(str).str != '')
+        #         # precalb_discharge_cms_has_a_value = any_nulls | any_empty_strings
 
-# # df_htable['precalb_discharge_cms'].isnull().values.any()
-# # This Python code (using the pandas library) checks if there is at least one missing value in the 'precalb_discharge_cms' column of the df_htable DataFrame.
-# #  It returns either True (there is at least one missing value) or False (there are no missing values).
+        #         # If precalb_discharge_cms_has_a_value has any nulls / empty, then copy discharge_cms
+        #         # to precalb_discharge_cms, else copy
+        #         # if not precalb_discharge_cms_has_a_value:
+        #         #if not any_nulls_or_empty:
 
-#         # If all rows in precalb_discharge_cms are not null
-#         # overwrite it from discharge_cms
-#         # if not df_htable['precalb_discharge_cms'].notna().any():
-#         if df_htable["precalb_discharge_cms"].isna().any():
-#             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
-#         # else:
-#         #     df_htable['precalb_discharge_cms'] = pd.NA
+        # # df_htable['precalb_discharge_cms'].isnull().values.any()
+        # # This Python code (using the pandas library) checks if there is at least one missing value in the 'precalb_discharge_cms' column of the df_htable DataFrame.
+        # #  It returns either True (there is at least one missing value) or False (there are no missing values).
 
-#         # Checks for NaN/None OR empty strings/spaces
-#         if (df_htable['precalb_discharge_cms'].isna() | (
-#             df_htable['precalb_discharge_cms'].astype(str).str.strip() == '')).any():
-#             # If any nulls or empty strings, copy discharge_cms back to 
-#             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+        #         # If all rows in precalb_discharge_cms are not null
+        #         # overwrite it from discharge_cms
+        #         # if not df_htable['precalb_discharge_cms'].notna().any():
+        #         if df_htable["precalb_discharge_cms"].isna().any():
+        #             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+        #         # else:
+        #         #     df_htable['precalb_discharge_cms'] = pd.NA
 
+        #         # Checks for NaN/None OR empty strings/spaces
+        #         if (df_htable['precalb_discharge_cms'].isna() | (
+        #             df_htable['precalb_discharge_cms'].astype(str).str.strip() == '')).any():
+        #             # If any nulls or empty strings, copy discharge_cms back to
+        #             df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
 
-#         # # Returns False (all values are missing)
-#         # has_real_value_A = df["A"].notnull().any()
+        #         # # Returns False (all values are missing)
+        #         # has_real_value_A = df["A"].notnull().any()
 
-#         # # Returns True (at least one valid value exists)
-#         # has_real_value_B = df["B"].notnull().any()
+        #         # # Returns True (at least one valid value exists)
+        #         # has_real_value_B = df["B"].notnull().any()
 
-#         # Original  (if any null are found, then copy discharge to precal)
-#         # if (
-#         #     df_htable['precalb_discharge_cms'].isnull().values.any()
-#         # ):  # check if there are not valid values in the column (True = no previous calibration outputs)
-#         #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
+        #         # Original  (if any null are found, then copy discharge to precal)
+        #         # if (
+        #         #     df_htable['precalb_discharge_cms'].isnull().values.any()
+        #         # ):  # check if there are not valid values in the column (True = no previous calibration outputs)
+        #         #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].values
 
+        #         # -------------
+        #         # This block overwrites the entire 'precalb_discharge_cms' column with the values from 'discharge_cms'
+        #         # if even a single value in 'precalb_discharge_cms' is missing (NaN or None)
+        #         # or any single value is empty.
+        #         # precol_col = df_htable['precalb_discharge_cms']
+        #         # if (precol_col.isna() | (precol_col.astype(str).str.strip() == '')).any():
+        #         #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].copy()
+        #         # else.. if precalb_discharge_cms has at least one real value, leave it alone
 
+        #         # This is the same thing as saying.. if all rows in precalb_discharge_cms have a value.
+        #         # otherwise reset precalb_discharge_cms to empty (or drop it)
+        #         # If all recs in precalb_discharge_cms have values, copy it back to discharge_cms
+        #         # Then reset precalb_discharge_cms to nulls for the next time we need to play with
+        #         # the hydrotable
+        #         precol_col = df_htable['precalb_discharge_cms']
+        #         if (precol_col.notna() & (precol_col.astype(str).str.strip() != '')).all():
+        #             df_htable['discharge_cms'] = precol_col.copy()
+        #         # Drop the precalb_discharge_cms as we do not need it anymore for now
+        #         df_htable = df_htable.drop(['precalb_discharge_cms'], axis=1,errors='ignore')
 
-#         # -------------
-#         # This block overwrites the entire 'precalb_discharge_cms' column with the values from 'discharge_cms'
-#         # if even a single value in 'precalb_discharge_cms' is missing (NaN or None)
-#         # or any single value is empty.
-#         # precol_col = df_htable['precalb_discharge_cms']
-#         # if (precol_col.isna() | (precol_col.astype(str).str.strip() == '')).any():
-#         #     df_htable['precalb_discharge_cms'] = df_htable['discharge_cms'].copy()
-#         # else.. if precalb_discharge_cms has at least one real value, leave it alone
-
-
-#         # This is the same thing as saying.. if all rows in precalb_discharge_cms have a value.
-#         # otherwise reset precalb_discharge_cms to empty (or drop it)
-#         # If all recs in precalb_discharge_cms have values, copy it back to discharge_cms
-#         # Then reset precalb_discharge_cms to nulls for the next time we need to play with
-#         # the hydrotable
-#         precol_col = df_htable['precalb_discharge_cms']
-#         if (precol_col.notna() & (precol_col.astype(str).str.strip() != '')).all():
-#             df_htable['discharge_cms'] = precol_col.copy()
-#         # Drop the precalb_discharge_cms as we do not need it anymore for now
-#         df_htable = df_htable.drop(['precalb_discharge_cms'], axis=1,errors='ignore')
-
-
-#         # If it has at least one rec with a row that has a real value (not empty or null)
-#         coef_final_col = df_htable['calb_coef_final']        
-#         calb_coef_final_has_a_value = (
-#             coef_final_col.notna() & (~coef_final_col.astype(str).str.strip().isin(['', 'nan', 'None', 'NaN']))
-#         ).any()
+        #         # If it has at least one rec with a row that has a real value (not empty or null)
+        #         coef_final_col = df_htable['calb_coef_final']
+        #         calb_coef_final_has_a_value = (
+        #             coef_final_col.notna() & (~coef_final_col.astype(str).str.strip().isin(['', 'nan', 'None', 'NaN']))
+        #         ).any()
 
         if 'precalb_discharge_cms' not in df_htable.columns:  # need this column to exist before continuing
             df_htable['calb_applied'] = False
@@ -257,7 +249,7 @@ def update_rating_curve(
         # Check if the merge_prev_adj setting is True and there are valid 'calb_coef_final' values from previous
         # calibration outputs
         if merge_prev_adj and not df_htable['calb_coef_final'].isnull().all():
-        # if merge_prev_adj and not calb_coef_final_has_a_value:
+            # if merge_prev_adj and not calb_coef_final_has_a_value:
 
             # Create a subset of hydrotable with previous adjusted SRC attributes
             # print("inside if merge_prev_adj")

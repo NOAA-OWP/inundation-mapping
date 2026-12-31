@@ -14,7 +14,7 @@ from os.path import join
 import numpy as np
 import pandas as pd
 
-from src.utils.shared_functions import setup_file_logger, cleanup_log_error_warnings_files
+from src.utils.shared_functions import cleanup_log_error_warnings_files, setup_file_logger
 
 
 # -------------------------------------------------------
@@ -217,7 +217,7 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
 
         src_df = src_df5.copy()
         src_df.to_csv(src_file_path, index=False)
-        logging.debug(f"Saving src_file_path")
+        logging.debug(F"Saving {src_file_path}")
 
         # # Adjusting hydro tables for thalweg notches
         # # Reporting in the log file
@@ -291,13 +291,13 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
     log_dir = os.path.join(huc_dir, "logs", "src_calibrations")
     log_file_prefix = "thalweg_notches_adjustment"
     setup_file_logger(log_dir, log_file_prefix)
-    
+
     try:
         stage_interval = 0.3048  # float(os.getenv('stage_interval_meters'))
 
         huc = os.path.basename(os.path.normpath(huc_dir))
         apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval)
-        
+
     except Exception:
         # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
         # Then it can be scanned in the error system based on solely the "tee" file

@@ -11,9 +11,11 @@ from rasterio.windows import Window
 
 import src.utils.wbt as wt
 
+
 # Set wbt envs
 # wbt = whitebox.WhiteboxTools()
 wbt = None
+
 
 def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False):
     """
@@ -24,7 +26,6 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
     Out flow (as of Nov 2026): dtype = int32, nodata = -32768
     Out Slope (as of Nov 2026): dtype = float32, nodata = -1
     """
-
 
     # For both flowdir and slope, we need to do d8 calcs, its just a matter if we save the flowdir file,
     # slope file or both.
@@ -40,7 +41,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
 
         # ---------------------------------------------
         # Create the fill depression tif
-        
+
         tmp_dem_flat_fixed = Path(os.path.join(working_folder, f"wbt_dem_d8_flat_fixed_{tmp_file_name}"))
         tmp_dem_flat_fixed.unlink(missing_ok=True)  # In case residue exists
 
@@ -50,15 +51,21 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         # ret = wbt.fill_depressions(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True, flat_increment=0.001,
         #                            callback=wbt_logs.append)
         wbt_logs = []
-        exit_code = wbt.fill_depressions_wang_and_liu(dem=dem_path, output=tmp_dem_flat_fixed, fix_flats=True,
-                                                flat_increment=0.001, callback=wbt_logs.append)
+        exit_code = wbt.fill_depressions_wang_and_liu(
+            dem=dem_path,
+            output=tmp_dem_flat_fixed,
+            fix_flats=True,
+            flat_increment=0.001,
+            callback=wbt_logs.append,
+        )
         wt.validate_wbt_output(exit_code, tmp_dem_flat_fixed, wbt_logs)
 
         # ---------------------------------------------
         # Create the d8 direction pointer tif
         wbt_logs = []
-        exit_code = wbt.d8_pointer(dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False,
-                             callback=wbt_logs.append)
+        exit_code = wbt.d8_pointer(
+            dem=tmp_dem_flat_fixed, output=tmp_pntr_path, esri_pntr=False, callback=wbt_logs.append
+        )
         wt.validate_wbt_output(exit_code, tmp_pntr_path, wbt_logs)
 
         # Run Whitebox before loading full-size rasters into NumPy to limit peak memory.
@@ -69,7 +76,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
             '''
             Dec 2026: AI says
 
-            I moved max_downslope_elev_change to run immediately after d8_pointer, before d8flowdir.py loads the full pointer raster and creates NumPy arrays. This should reduce peak memory during the Whitebox call. 
+            I moved max_downslope_elev_change to run immediately after d8_pointer, before d8flowdir.py loads the full pointer raster and creates NumPy arrays. This should reduce peak memory during the Whitebox call.
 
             This reduces memory overlap; it doesn’t lower Whitebox’s own memory needs. If the error persists, reduce -jh (and -jb if used) and check the detailed Whitebox log—the generic “Error creating d8slopes” message can refer to an earlier step too.
             '''
@@ -87,9 +94,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
             if out_flow_dir_path != "":
                 flow_profile = p_src.profile.copy()
                 flow_profile.update(dtype=rasterio.int16, nodata=-32768, compress="lzw")
-                flow_dst = stack.enter_context(
-                    rasterio.open(out_flow_dir_path, "w", **flow_profile)
-                )
+                flow_dst = stack.enter_context(rasterio.open(out_flow_dir_path, "w", **flow_profile))
 
             md_src = None
             slope_dst = None
@@ -97,9 +102,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
                 md_src = stack.enter_context(rasterio.open(tmp_dem_max_drop))
                 slope_profile = md_src.profile.copy()
                 slope_profile.update(dtype=rasterio.float32, nodata=-1.0)
-                slope_dst = stack.enter_context(
-                    rasterio.open(out_d8_slope_path, "w", **slope_profile)
-                )
+                slope_dst = stack.enter_context(rasterio.open(out_d8_slope_path, "w", **slope_profile))
                 dx, dy = md_src.res
                 diagonal_dist = np.float32(np.hypot(dx, dy))
                 cardinal_dist = np.float32(dx)
@@ -137,6 +140,7 @@ def run_d8flowdir(dem_path, out_flow_dir_path, out_d8_slope_path, is_debug=False
         # if wbt is not None and is_debug is False:
         if wbt is not None and is_debug is False:
             wt.cleanup_wbt(wbt, working_folder)
+
 
 if __name__ == '__main__':
 

@@ -8,6 +8,7 @@ import rasterio
 
 import src.utils.wbt as wt
 
+
 # Set wbt envs
 # wbt = whitebox.WhiteboxTools()
 wbt = None
@@ -60,7 +61,7 @@ def stream_pixel_zones(stream_pixels, unique_stream_pixels):
             raster.write(stream_pixel_values, 1)
 
     # Compute allocation and proximity grids.
-    wbt = wt.get_wbt(workspace)    
+    wbt = wt.get_wbt(workspace)
     wbt_logs = []
     exit_code = wbt.euclidean_distance(stream_pixels, distance_grid, callback=wbt_logs.append)
     wt.validate_wbt_output(exit_code, distance_grid, wbt_logs)
