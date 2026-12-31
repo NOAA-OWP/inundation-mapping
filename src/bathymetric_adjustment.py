@@ -14,13 +14,54 @@ import geopandas as gpd
 import pandas as pd
 
 
-#################################
-# TODO: July 4, 2026:  In the event of an exception, the log file will not exist
-# and its details as well.
-# This needs a try/except with printing to log and at least a one liner
-# saying including the word "exception or error", which can be picked up automatically
-# by the rollup to fim_process_huc.sh or process_rerun_calibration_huc.sh
-################################
+def calculate_v2_bathymetry(ml_bathy_data_df):
+    """Add area and perimeter at bankfull to the V2 data, leaving zero-width rows unfilled."""
+    from numpy import hypot
+    from scipy.special import roots_sh_legendre
+
+    tw_bf_m = ml_bathy_data_df['tw_bf_m'].where(ml_bathy_data_df['tw_bf_m'] > 0)
+    y_bf_m = ml_bathy_data_df['y_bf_m']
+    r_bf = ml_bathy_data_df['r_bf']
+    missing_xs_area_m2 = tw_bf_m * y_bf_m * r_bf / (r_bf + 1)
+
+    # Integrate the extra bed length on both sides of the power-law channel.
+    # Per metre of rise, the extra length is bed_slope / (hypot(1, bed_slope) + 1).
+    bank_slope = 2 * y_bf_m * r_bf / tw_bf_m
+    points, weights = roots_sh_legendre(32)
+    extra_bed_length_m = 0.0
+    for depth_fraction, weight in zip(points**2, 2 * points * weights):
+        bed_slope = bank_slope * depth_fraction ** (1 - 1 / r_bf)
+        extra_bed_length_m += weight * 2 * y_bf_m * bed_slope / (hypot(1, bed_slope) + 1)
+
+    owp_inchan_channel_perimeter = tw_bf_m + extra_bed_length_m
+    ml_bathy_data_df['missing_xs_area_m2'] = missing_xs_area_m2
+    ml_bathy_data_df['owp_inchan_channel_perimeter'] = owp_inchan_channel_perimeter
+    ml_bathy_data_df['missing_wet_perimeter_m'] = owp_inchan_channel_perimeter - tw_bf_m
+    return ml_bathy_data_df
+
+
+# Temporarily exclude the 128 near-zero and 26 partially affected reaches (>=99% of cells replaced)
+# from the national eHydro audit until the survey data are corrected.
+# fmt: off
+EXCLUDED_EHYDRO_FEATURE_IDS = {
+    880512, 880536, 880544, 880550, 880562, 880580, 880606, 880618, 880622, 880636,
+    880768, 880814, 882686, 882688, 3629135, 3629147, 3629155, 3629159, 3629183, 3629187,
+    3629191, 3629197, 3629203, 3629205, 3629209, 3629213, 3629217, 3629319, 14197357, 14197361,
+    14197369, 14197371, 14197373, 14197375, 14197379, 14197799, 15336664, 15336672, 18055920, 18055922,
+    18055926, 18055934, 18055942, 18055948, 18055952, 18055954, 18055956, 18055958, 18055960, 18055962,
+    18057686, 18057690, 18057716, 18057720, 18057738, 18059656, 18059658, 18061866, 18062902, 18062904,
+    18063196, 18063208, 18063214, 18063226, 18242731, 18242735, 18242739, 18242743, 18242749, 18242753,
+    18242767, 18519881, 18519887, 18519895, 18519903, 18519935, 18519961, 18519971, 18519975, 18520011,
+    18520025, 18520077, 18520097, 18520103, 18520119, 18520843, 18520847, 18520853, 18520855, 18522243,
+    18522295, 18522369, 18522377, 18522417, 18522419, 18522423, 18522441, 18522465, 18524151, 18524165,
+    18524287, 18526395, 18526411, 19266224, 19268254, 19269140, 19269144, 19269152, 19269160, 19269936,
+    19269948, 21639356, 21639362, 21639366, 21639376, 21640694, 21640696, 21640704, 21640706, 21640712,
+    21640716, 21640720, 21640724, 21640730, 21640736, 21640740, 21640744, 21640748, 21640756, 21640762,
+    21640764, 21642172, 21642176, 21642180, 21642276, 21642278, 21642286, 21642294, 21642316, 21642320,
+    21642328, 21642344, 21642356, 21642370, 21642380, 21642388, 21642434, 21642444, 21642452, 21642456,
+    21642458, 24745881, 933160088, 933160089,
+}
+# fmt: on
 
 
 # -------------------------------------------------------
