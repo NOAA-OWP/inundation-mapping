@@ -279,6 +279,9 @@ def subdiv_geometry(df_src):
         (df_src['BedArea (m2)'] - df_src['BedArea_chan (m2)']),
         0.0,
     )
+    ## Not below 0, because a negative hydraulic radius gives an empty discharge
+    df_src['Volume_obank (m3)'] = df_src['Volume_obank (m3)'].clip(lower=0)
+    df_src['BedArea_obank (m2)'] = df_src['BedArea_obank (m2)'].clip(lower=0)
     df_src['WettedPerimeter_obank (m)'] = df_src['BedArea_obank (m2)'] / df_src['LENGTHKM'] / 1000
     return df_src
 
