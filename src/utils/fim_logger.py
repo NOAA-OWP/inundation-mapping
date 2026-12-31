@@ -3,6 +3,15 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from warnings import deprecated
+
+
+#####################################################
+# Dec 2026: This class and file is deprecated in favour of functions
+# that are being added to the top of the shared_functions.py file. Those functions
+# too shoudl be pulled out into a new file called maybe something like fim_logging.py
+
+#####################################################
 
 
 # Careful... You might not put shared_functions here as it can create circular references,
@@ -22,6 +31,7 @@ from pathlib import Path
 # collisions but it is rare.
 
 
+@deprecated("Use functions in shared_functions instead.")
 class FIM_logger:
     CUSTOM_LOG_FILES_PATHS = {}
     LOG_SYSTEM_IS_SETUP = False

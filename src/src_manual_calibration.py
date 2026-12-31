@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
 import argparse
-import glob
 import os
 import shutil
 
 import numpy as np
 import pandas as pd
+
+from src.utils.shared_functions import get_valid_branch_ht_paths_per_huc
 
 
 #################################
@@ -96,8 +97,8 @@ def manual_calibration(huc_dir: str, calibration_file: str):
     if os.path.exists(calibration_file):
         manual_calib_df = pd.read_csv(
             calibration_file,
-            dtype={'HUC8': str, 'feature_id': int, 'calb_coef_manual': float},
-            index_col=False,
+            usecols=['HUC8', 'feature_id', 'calb_coef_manual'],
+            dtype={'HUC8': 'string', 'feature_id': int, 'calb_coef_manual': float},
         )
 
         if "Unnamed: 0" in manual_calib_df:
@@ -108,18 +109,12 @@ def manual_calibration(huc_dir: str, calibration_file: str):
             calib_hucs = manual_calib_df['HUC8'].unique()
             hucs = np.intersect1d(np.array([hucNumber]), calib_hucs)
 
+            # huc_branches_dir = os.path.join(huc_dir, 'branches')
             for huc in hucs:
                 if huc in calib_hucs:
                     print(f'Updating hydrotable for {huc}')
 
-                    huc_branches_dir = os.path.join(huc_dir, 'branches')
-
-                    # Yes... Upper case T
-                    ht_branch_files = list(
-                        glob.glob(os.path.join(huc_branches_dir, '**/hydroTable_*.csv'), recursive=True)
-                    )
-                    ht_branch_files.sort()
-
+                    ht_branch_files = get_valid_branch_ht_paths_per_huc(huc_dir)
                     for ht_file in ht_branch_files:
 
                         # Note: Saving a copy messes with other code which just looks for hydrotable_*.csv
@@ -148,8 +143,9 @@ def manual_calibration(huc_dir: str, calibration_file: str):
 
                         # make a backup of the discharge_cms column
                         df_htable['pre_manual_calb_discharge_cms'] = df_htable['discharge_cms']
-                        df_htable = df_htable.merge(manual_calib_df, how='left', on='feature_id')
-                        df_htable.drop(columns=['HUC8'], inplace=True)
+                        df_htable = df_htable.merge(manual_calib_df, how='left', on='feature_id').drop(
+                            columns=['HUC8']
+                        )
 
                         # Calculate new discharge_cms with manual calibration coefficient
                         df_htable['discharge_cms'] = np.where(
@@ -177,19 +173,15 @@ if __name__ == '__main__':
     ## Parse arguments.
     parser = argparse.ArgumentParser(description='Manually calibrate rating curve')
     parser.add_argument(
-        '-huc_dir', '--huc_dir', help='Parent directory of FIM-required datasets.', required=True
+        '-huc-dir', '--huc-dir', help='Parent directory of FIM-required datasets.', required=True
     )
     parser.add_argument(
-        '-calb_file', '--calibration-file', help='Path to manual calibration file', required=True
+        '-calb-file', '--calibration-file', help='Path to manual calibration file', required=True
     )
 
-    # args = parser.parse_args()
     args = vars(parser.parse_args())
-    huc_dir = args['huc_dir']
-    calibration_file = args['calibration_file']
-
-    manual_calibration(huc_dir, calibration_file)
+    manual_calibration(**args)
 
     # Usage example:
-    # python /foss_fim/src/src_manual_calibration.py -huc_dir /outputs/dev-manual-calibration \
-    # -calb_file /data/inputs/rating_curve/manual_calibration_coefficients.csv
+    # python3 /foss_fim/src/src_manual_calibration.py -huc-dir /outputs/dev-manual-calibration \
+    # -calb-file /data/inputs/rating_curve/manual_calibration_coefficients.csv

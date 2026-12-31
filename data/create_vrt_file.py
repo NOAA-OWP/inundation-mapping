@@ -10,6 +10,10 @@ from osgeo import gdal
 from src.utils.shared_functions import FIM_Helpers as fh
 
 
+# Force the entire suite to throw standard catchable Python errors
+gdal.UseExceptions()
+
+
 def create_vrt_file(src_directory, vrt_file_name):
     '''
     Overview

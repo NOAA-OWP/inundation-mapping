@@ -5,13 +5,13 @@ import os
 
 import numpy as np
 import rasterio
-import whitebox
+
+import src.utils.wbt as wt
 
 
 # Set wbt envs
-wbt = whitebox.WhiteboxTools()
-wbt.set_whitebox_dir(os.environ.get("WBT_PATH"))  # need to set path prior to setting verbose mode
-wbt.set_verbose_mode(False)
+# wbt = whitebox.WhiteboxTools()
+wbt = None
 
 
 def stream_pixel_zones(stream_pixels, unique_stream_pixels):
@@ -61,8 +61,14 @@ def stream_pixel_zones(stream_pixels, unique_stream_pixels):
             raster.write(stream_pixel_values, 1)
 
     # Compute allocation and proximity grids.
-    wbt.euclidean_distance(stream_pixels, distance_grid)
-    wbt.euclidean_allocation(unique_stream_pixels, allocation_grid)
+    wbt = wt.get_wbt(workspace)
+    wbt_logs = []
+    exit_code = wbt.euclidean_distance(stream_pixels, distance_grid, callback=wbt_logs.append)
+    wt.validate_wbt_output(exit_code, distance_grid, wbt_logs)
+
+    wbt_logs = []
+    exit_code = wbt.euclidean_allocation(unique_stream_pixels, allocation_grid, callback=wbt_logs.append)
+    wt.validate_wbt_output(exit_code, allocation_grid, wbt_logs)
 
     with rasterio.open(allocation_grid) as allocation_ds:
         allocation = allocation_ds.read(1)

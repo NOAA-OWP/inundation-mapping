@@ -21,6 +21,11 @@ from pixel_counter_functions import (
 )
 
 
+# Force the entire suite to throw standard catchable Python errors
+gdal.UseExceptions()
+ogr.UseExceptions()
+
+
 # With UseExceptions(), an error will raise an exception
 # TODO: Jul 1, 2025: look into this. We want it enabled but when runnign test_case_by_hydroid.py with this
 # in place, then 15130205 crashes. Issue card added.

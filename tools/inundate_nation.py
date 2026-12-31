@@ -16,7 +16,7 @@ from rasterio.enums import Resampling
 from rasterio.shutil import copy
 from rio_vrt import build_vrt
 
-from utils.shared_functions import FIM_Helpers as fh
+from src.utils.shared_functions import FIM_Helpers as fh
 
 
 # INUN_REVIEW_DIR = r'/data/inputs/rating_curve/nwm_recur_flows/'

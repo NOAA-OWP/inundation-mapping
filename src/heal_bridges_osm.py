@@ -1,5 +1,6 @@
 import argparse
-import glob
+
+# import glob
 import os
 import re
 
@@ -7,13 +8,23 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
-import xarray as xr
+
+# import xarray as xr
 from rasterio import features
 from rasterio.warp import Resampling, reproject
 from rasterstats import zonal_stats
 
 from utils.io import write_geodataframe
 
+
+# import shutil
+# import sys
+
+
+# Debugging
+# pd.set_option("display.max_rows", None)
+# pd.set_option("display.max_columns", None)
+# pd.set_option("display.width", 200)
 
 threatened_percent = 0.75
 
@@ -27,7 +38,6 @@ def process_non_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, non_lidar
     non_lidar_osm_gdf['geometry'] = non_lidar_osm_gdf.geometry.buffer(
         non_lidar_buffer, resolution=non_lidar_buffer
     )
-
     # Get max hand values for each bridge
     stats = zonal_stats(
         non_lidar_osm_gdf['geometry'],
@@ -36,7 +46,9 @@ def process_non_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, non_lidar
         stats="max",
         nodata=hand_grid_profile["nodata"],
         all_touched=True,
+        engine="fiona",
     )
+
     # pull the values out of the geopandas columns so we can use them as floats
     non_lidar_osm_gdf.loc[:, 'threshold_hand'] = pd.to_numeric([x.get('max') for x in stats], errors='coerce')
     # sort in case of overlaps; display theshold hand value at any given location
@@ -54,10 +66,7 @@ def process_non_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, non_lidar
 
 
 def process_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, lidar_buffer, bridge_elev_diff_raster):
-    lidar_osm_gdf = osm_gdf[osm_gdf['has_lidar_tif'] == 'Y'].copy()
-
-    if lidar_osm_gdf.empty:
-        return None, hand_grid_array
+    # lidar_osm_gdf = osm_gdf[osm_gdf['has_lidar_tif'] == 'Y'].copy()
 
     # if there are some lidar tif files, then we need to read diff file and apply healing
     with rasterio.open(bridge_elev_diff_raster) as diff_grid:
@@ -93,6 +102,7 @@ def process_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, lidar_buffer,
     # Get median hand values for each lidar-informed bridge
     lidar_osm_gdf = osm_gdf[osm_gdf['has_lidar_tif'] == 'Y'].copy()
     lidar_osm_gdf['geometry'] = lidar_osm_gdf.geometry.buffer(lidar_buffer, resolution=lidar_buffer)
+
     stats = zonal_stats(
         lidar_osm_gdf['geometry'],
         updated_hand_grid_array,
@@ -163,10 +173,14 @@ def process_bridges_in_huc(
     osm_gdf = osm_gdf.drop(columns='centroid_geometry')
 
     # Join the bridge points to the HAND catchments to get the HydroID and feature_id
-    osm_gdf = osm_gdf.loc[osm_gdf.threshold_hand > 0]
-    catchments_df = gpd.read_parquet(catchments)
+    # osm_gdf = osm_gdf.loc[osm_gdf.threshold_hand > 0]
+    # catchments_df = gpd.read_parquet(catchments)
+    # osm_gdf = gpd.sjoin(osm_gdf, catchments_df[['HydroID', 'feature_id', 'order_', 'geometry']], how='inner')
 
-    osm_gdf = gpd.sjoin(osm_gdf, catchments_df[['HydroID', 'feature_id', 'order_', 'geometry']], how='inner')
+    catchments_df = gpd.read_parquet(
+        catchments, columns=["HydroID", "feature_id", "order_", "geometry"], bbox=tuple(osm_gdf.total_bounds)
+    )
+    osm_gdf = gpd.sjoin(osm_gdf, catchments_df, how="inner")
 
     del catchments_df
 
@@ -192,7 +206,9 @@ def process_bridges_in_huc(
 
 
 def flow_lookup(stages, hydroid, hydroTable):
-    single_hydroTable = hydroTable.loc[hydroTable.HydroID == hydroid]
+
+    # TODO: Dec 2026: See notes in aggregate_branches_by_huc -> aggregate_building_fimpact about flow_lookup
+    single_hydroTable = hydroTable.loc[hydroTable.HydroID == hydroid].sort_values(by=["feature_id", "stage"])
     return_flows = np.interp(
         stages, single_hydroTable.loc[:, 'stage'], single_hydroTable.loc[:, 'discharge_cms']
     )
@@ -200,11 +216,13 @@ def flow_lookup(stages, hydroid, hydroTable):
 
 
 def flows_from_hydrotable(bridge_pnts, hydroTable):
+    # TODO: Dec 2026: See notes in aggregate_branches_by_huc -> aggregate_building_fimpact about flow_lookup
     bridge_pnts[['threshold_discharge', 'threshold_discharge75']] = bridge_pnts.apply(
         lambda row: flow_lookup((row.threshold_hand, row.threshold_hand_75), row.HydroID, hydroTable),
         axis=1,
         result_type='expand',
     )
+
     # Convert stages and dischrages to ft and cfs respectively
     bridge_pnts['threshold_hand_ft'] = bridge_pnts['threshold_hand'] * 3.28084
     bridge_pnts['threshold_hand_75_ft'] = bridge_pnts['threshold_hand_75'] * 3.28084

@@ -29,6 +29,7 @@ dem_thalwegCond_{}.tif
 flowaccum_d8_burned_filled_{}.tif
 flowdir_d8_burned_filled_{}.tif
 flowdir_d8_burned_filled_flows_{}.tif
+flowdir_d8_burned_filled_temp_slope_{}.tif
 flows_grid_boolean_{}.tif
 flows_grid_boolean_euclidean_distance_{}.tif
 flows_points_pixels_{}.parquet
@@ -43,6 +44,7 @@ gw_catchments_reaches_filtered_addedAttributes_{}_int32.tif
 # gw_catchments_reaches_filtered_addedAttributes_crosswalked_{}.parquet
 headwaters_{}.tif
 # hydroTable_{}.csv
+#initial_hydroTable_{}.csv
 idFile_{}.txt
 LandSea_subset_{}.tif
 levee_levelpaths.csv
@@ -64,7 +66,11 @@ sn_catchments_reaches_{}.tif
 src_{}.json
 # src_base_{}.csv
 # src_full_crosswalked_{}.csv
-stage_{}.txt
 streamOrder_{}.tif
 treeFile_{}.txt
 # usgs_elev_table.csv
+wbt_dem_d8_flat_fixed_dem_burned_filled_{}.tif
+wbt_dem_d8_flat_fixed_dem_lateral_thalweg_adj_{}.tif
+wbt_dem_d8_max_drop_dem_lateral_thalweg_adj_{}.tif
+wbt_dem_d8_pntr_dem_burned_filled_{}.tif
+wbt_dem_d8_pntr_dem_lateral_thalweg_adj_{}.tif

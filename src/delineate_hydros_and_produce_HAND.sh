@@ -16,10 +16,10 @@ elif [[ "$level" == "unit" ]]; then
     b_arg="${tempHucDataDir}/nwm_subset_streams.gpkg"
     z_arg="${tempHucDataDir}/nwm_catchments_proj_subset.gpkg"
 fi
-
 ## MASK LEVEE-PROTECTED AREAS FROM DEM ##
 if [[ "$mask_leveed_area_toggle" == "True"  &&  -f "${tempHucDataDir}/LeveeProtectedAreas_subset.gpkg" ]]; then
     echo -e "${startDiv}Mask levee-protected areas from DEM (*Overwrite dem_meters.tif output) ${hucNumber} ${current_branch_id}"
+    Tstart
     args=(
         -dem "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
         -nld "${tempHucDataDir}/LeveeProtectedAreas_subset.gpkg"
@@ -32,10 +32,12 @@ if [[ "$mask_leveed_area_toggle" == "True"  &&  -f "${tempHucDataDir}/LeveeProte
         -l "${levee_id_attribute}"
     )
     python3 "${srcDir}/mask_dem.py" "${args[@]}"
+    Tcount
 fi
 
 ## D8 FLOW ACCUMULATIONS ##
-echo -e "${startDiv}D8 Flow Accumulations ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}D8 Flow Accumulations (Headwaters) ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -fd "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
     -fa "${tempCurrentBranchDataDir}/flowaccum_d8_burned_filled_${current_branch_id}.tif"
@@ -44,17 +46,21 @@ args=(
     -thresh "1"
 )
 python3 "${srcDir}/accumulate_headwaters.py" "${args[@]}"
+Tcount
 
 ## PREPROCESSING FOR LATERAL THALWEG ADJUSTMENT ###
 echo -e "${startDiv}Preprocessing for lateral thalweg adjustment ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -s "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
     -o "${tempCurrentBranchDataDir}/demDerived_streamPixels_ids_${current_branch_id}.tif"
 )
 python3 "${srcDir}/unique_pixel_and_allocation.py" "${args[@]}"
+Tcount
 
 ## ADJUST THALWEG MINIMUM USING LATERAL ZONAL MINIMUM ##
 echo -e "${startDiv}Performing lateral thalweg adjustment ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -e "${tempCurrentBranchDataDir}/dem_meters_${current_branch_id}.tif"
     -s "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
@@ -65,9 +71,11 @@ args=(
     -th "${thalweg_lateral_elev_threshold}"
 )
 python3 "${srcDir}/adjust_thalweg_lateral.py" "${args[@]}"
+Tcount
 
 ## MASK BURNED DEM FOR STREAMS ONLY ###
 echo -e "${startDiv}Mask Burned DEM for Thalweg Only ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     --quiet --type=Int32 --overwrite
     --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
@@ -78,9 +86,11 @@ args=(
     --NoDataValue="0"
 )
 gdal_calc.py "${args[@]}"
+Tcount
 
 ## FLOW CONDITION STREAMS ##
-echo -e $startDiv"Flow Condition Thalweg ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}Flow Condition Thalweg ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -t "${taudemDir}"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_flows_${current_branch_id}.tif"
@@ -88,19 +98,25 @@ args=(
     -zfdc "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
 )
 python3 "${srcDir}/run_taudem_subprocess.py" flowdircond "${args[@]}"
+Tcount
 
 ## D8 SLOPES ##
-echo -e $startDiv"D8 Slopes from DEM ${hucNumber} ${current_branch_id}"
+# Note: Oct 2026: Now with TauDEM 5.5, you have to give it a sd8 and a p file even if you
+# do not want it a this point.
+# We will just remove the p temp file later.
+echo -e "${startDiv}D8 Slopes from DEM ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
-    -n "${ncores_fd}"
-    -t "${taudemDir2}"
-    -fel "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
+    -dem "${tempCurrentBranchDataDir}/dem_lateral_thalweg_adj_${current_branch_id}.tif"
     -sd8 "${tempCurrentBranchDataDir}/slopes_d8_dem_meters_${current_branch_id}.tif"
+    # -debug
 )
-python3 "${srcDir}/run_taudem_subprocess.py" d8flowdir "${args[@]}"
+python3 "${srcDir}/d8flowdir.py" "${args[@]}"
+Tcount
 
 ## STREAMNET FOR REACHES ##
-echo -e $startDiv"Stream Net for Reaches ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}Stream Net for Reaches ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -t "${taudemDir}"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
@@ -114,9 +130,11 @@ args=(
     -net "${tempCurrentBranchDataDir}/demDerived_reaches_${current_branch_id}.shp"
 )
 python3 "${srcDir}/run_taudem_subprocess.py" streamnet "${args[@]}"
+Tcount
 
 ## SPLIT DERIVED REACHES ##
 echo -e "${startDiv}Split Derived Reaches ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -f "${tempCurrentBranchDataDir}/demDerived_reaches_${current_branch_id}.shp"
     -d "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
@@ -129,12 +147,15 @@ args=(
     -t "${slope_min}"
     -b "${lakes_buffer_dist_meters}"
 )
+# printf '%s\n' "${args[@]}"
 python3 "${srcDir}/split_flows.py" "${args[@]}"
+Tcount
 
 ## GAGE WATERSHED FOR REACHES ##
-echo -e $startDiv"Gage Watershed for Reaches ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}Gage Watershed for Reaches ${hucNumber} ${current_branch_id}"
+Tstart
+    # -n ${ncores_gw}
 args=(
-    -n "${ncores_gw}"
     -t "${taudemDir}"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
     -gw "${tempCurrentBranchDataDir}/gw_catchments_reaches_${current_branch_id}.tif"
@@ -142,20 +163,24 @@ args=(
     -id "${tempCurrentBranchDataDir}/idFile_${current_branch_id}.txt"
 )
 python3 "${srcDir}/run_taudem_subprocess.py" gagewatershed "${args[@]}"
+Tcount
 
 ## VECTORIZE FEATURE ID CENTROIDS ##
 echo -e "${startDiv}Vectorize Pixel Centroids ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -r "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
     -i "featureID"
     -p "${tempCurrentBranchDataDir}/flows_points_pixels_${current_branch_id}.shp"
 )
 python3 "${srcDir}/reachID_grid_to_vector_points.py" "${args[@]}"
+Tcount
 
 ## GAGE WATERSHED FOR PIXELS ##
-echo -e $startDiv"Gage Watershed for Pixels ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}Gage Watershed for Pixels ${hucNumber} ${current_branch_id}"
+    # -n "${ncores_gw}"
+Tstart    
 args=(
-    -n "${ncores_gw}"
     -t "${taudemDir}"
     -p "${tempCurrentBranchDataDir}/flowdir_d8_burned_filled_${current_branch_id}.tif"
     -gw "${tempCurrentBranchDataDir}/gw_catchments_pixels_${current_branch_id}.tif"
@@ -163,10 +188,11 @@ args=(
     -id "${tempCurrentBranchDataDir}/idFile_${current_branch_id}.txt"
 )
 python3 "${srcDir}/run_taudem_subprocess.py" gagewatershed "${args[@]}"
-
+Tcount
 
 ## CATCH AND MITIGATE BRANCH OUTLET BACKPOOL ERROR ##
 echo -e "${startDiv}Catching and mitigating branch outlet backpool issue ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -b "${tempCurrentBranchDataDir}"
     -cp "${tempCurrentBranchDataDir}/gw_catchments_pixels_${current_branch_id}.tif"
@@ -180,9 +206,11 @@ args=(
     --calculate-stats
 )
 python3 "${srcDir}/mitigate_branch_outlet_backpool.py" "${args[@]}"
+Tcount
 
 ## D8 REM ##
 echo -e "${startDiv}D8 REM ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -d "${tempCurrentBranchDataDir}/dem_thalwegCond_${current_branch_id}.tif"
     -w "${tempCurrentBranchDataDir}/gw_catchments_pixels_${current_branch_id}.tif"
@@ -190,9 +218,11 @@ args=(
     -t "${tempCurrentBranchDataDir}/demDerived_streamPixels_${current_branch_id}.tif"
 )
 python3 "${srcDir}/make_rem.py" "${args[@]}"
+Tcount
 
 ## BRING DISTANCE DOWN TO ZERO & MASK TO CATCHMENTS ##
 echo -e "${startDiv}Bring negative values in REM to zero and mask to catchments ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     --quiet --type=Float32 --overwrite 
     --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
@@ -202,10 +232,12 @@ args=(
     --outfile="${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
 )
 gdal_calc.py "${args[@]}"
+Tcount
 
 ## RASTERIZE LANDSEA (OCEAN AREA) POLYGON (IF APPLICABLE) ##
 if [[ -f "${tempHucDataDir}/LandSea_subset.gpkg" ]]; then
     echo -e "${startDiv}Rasterize filtered/dissolved ocean/Glake polygon ${hucNumber} ${current_branch_id}"
+    Tstart
     args=(
         -q -ot "Int32" -burn "${ndv}" -init "1" -a_nodata "${ndv}"
         -co "COMPRESS=LZW" -co "BIGTIFF=YES" -co "TILED=YES"
@@ -214,10 +246,12 @@ if [[ -f "${tempHucDataDir}/LandSea_subset.gpkg" ]]; then
         "${tempCurrentBranchDataDir}/LandSea_subset_${current_branch_id}.tif"
     )
     gdal_rasterize "${args[@]}"
+    Tcount
 fi
 
 ## POLYGONIZE REACH WATERSHEDS ##
 echo -e "${startDiv}Polygonize Reach Watersheds ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     "${tempCurrentBranchDataDir}/gw_catchments_reaches_${current_branch_id}.tif"
     "${tempCurrentBranchDataDir}/gw_catchments_reaches_${current_branch_id}.parquet"
@@ -225,9 +259,11 @@ args=(
     -q -8
 )
 python3 "${srcDir}/utils/polygonize_raster.py" "${args[@]}"
+Tcount
 
 ## PROCESS CATCHMENTS AND MODEL STREAMS STEP 1 ##
 echo -e "${startDiv}Process catchments and model streams ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -i "${tempCurrentBranchDataDir}/gw_catchments_reaches_${current_branch_id}.parquet"
     -f "${tempCurrentBranchDataDir}/demDerived_reaches_split_${current_branch_id}.parquet"
@@ -237,9 +273,11 @@ args=(
     -u "${hucNumber}"
 )
 python3 "${srcDir}/filter_catchments_and_add_attributes.py" "${args[@]}"
+Tcount
 
 ## RASTERIZE NEW CATCHMENTS AGAIN ##
 echo -e "${startDiv}Rasterize filtered catchments ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -q -ot Int32 -a HydroID -a_nodata "0" -init "0"
     -co "COMPRESS=LZW" -co "BIGTIFF=YES" -co "TILED=YES"
@@ -248,9 +286,11 @@ args=(
     "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.tif"
 )
 python3 "${srcDir}/utils/rasterize_parquet.py" "${args[@]}"
+Tcount
 
 ## MASK SLOPE TO CATCHMENTS ##
 echo -e "${startDiv}Mask to slopes to catchments ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     --quiet --type=Float32 --overwrite 
     --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
@@ -260,9 +300,11 @@ args=(
     --outfile="${tempCurrentBranchDataDir}/slopes_d8_dem_meters_masked_${current_branch_id}.tif"
 )
 gdal_calc.py "${args[@]}"
+Tcount
 
 ## MAKE CATCHMENT AND STAGE FILES ##
 echo -e "${startDiv}Generate Catchment List and Stage List Files ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -f "${tempCurrentBranchDataDir}/demDerived_reaches_split_filtered_${current_branch_id}.parquet"
     -c "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.parquet"
@@ -273,10 +315,12 @@ args=(
     -t "${stage_max_meters}"
 )
 python3 "${srcDir}/make_stages_and_catchlist.py" "${args[@]}"
+Tcount
 
 ## MASK REM RASTER TO REMOVE OCEAN AREAS ##
 if  [[ -f "${tempCurrentBranchDataDir}/LandSea_subset_${current_branch_id}.tif" ]]; then
     echo -e "${startDiv}Additional masking to REM raster to remove ocean/Glake areas ${hucNumber} ${current_branch_id}"
+    Tstart
     args=(
         --quiet --type=Float32 --overwrite
         --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
@@ -286,11 +330,13 @@ if  [[ -f "${tempCurrentBranchDataDir}/LandSea_subset_${current_branch_id}.tif" 
         --outfile="${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
     )
     gdal_calc.py "${args[@]}"
+    Tcount
 fi
 
 ## HEAL HAND -- REMOVES HYDROCONDITIONING ARTIFACTS ##
 if [[ "${healed_hand_hydrocondition}" == "true"  &&  "${current_branch_id}" != "${branch_zero_id}" ]]; then
     echo -e "${startDiv}Healed HAND to Remove Hydro-conditioning Artifacts ${hucNumber} ${current_branch_id}"
+    Tstart
     args=(
         --quiet --type=Float32 --overwrite 
         --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
@@ -301,10 +347,12 @@ if [[ "${healed_hand_hydrocondition}" == "true"  &&  "${current_branch_id}" != "
         --outfile="${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
     )
     gdal_calc.py "${args[@]}"
+    Tcount
 fi
 
 ## HYDRAULIC PROPERTIES ##
-echo -e $startDiv"Sample reach averaged parameters ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}Sample reach averaged parameters ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -t "${taudemDir}"
     -hand "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
@@ -314,10 +362,13 @@ args=(
     -H "${tempCurrentBranchDataDir}/stage_${current_branch_id}.txt"
     -table "${tempCurrentBranchDataDir}/src_base_${current_branch_id}.csv"
 )
+# printf '%s\n' "${args[@]}"
 python3 "${srcDir}/run_taudem_subprocess.py" catchhydrogeo "${args[@]}"
+Tcount
 
 ## FINALIZE CATCHMENTS AND MODEL STREAMS ##
-echo -e $startDiv"Finalize catchments and model streams ${hucNumber} ${current_branch_id}"
+echo -e "${startDiv}Finalize catchments and model streams ${hucNumber} ${current_branch_id}"
+Tstart
 args=(
     -d "${tempCurrentBranchDataDir}/gw_catchments_reaches_filtered_addedAttributes_${current_branch_id}.parquet"
     -a "${tempCurrentBranchDataDir}/demDerived_reaches_split_filtered_${current_branch_id}.parquet"
@@ -338,11 +389,14 @@ args=(
     -i "${iris_sword_slope}"
     -p "${hfab_ransac_slope}"
 )
+# printf '%s\n' "${args[@]}"
 python3 "${srcDir}/add_crosswalk.py" "${args[@]}"
+Tcount
 
 ## HEAL HAND -- REMOVES HYDROCONDITIONING ARTIFACTS ##
 if [[ "${healed_hand_hydrocondition}" == "true" && "${current_branch_id}" == "${branch_zero_id}" ]]; then
     echo -e "${startDiv}Healed HAND to Remove Hydro-conditioning Artifacts ${hucNumber} ${current_branch_id}"
+    Tstart
     args=(
         --quiet --type=Float32 --overwrite
         --co "COMPRESS=LZW" --co "BIGTIFF=YES" --co "TILED=YES"
@@ -353,12 +407,12 @@ if [[ "${healed_hand_hydrocondition}" == "true" && "${current_branch_id}" == "${
         --outfile="${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
     )
     gdal_calc.py "${args[@]}"
+    Tcount
 fi
 
 ## HEAL HAND BRIDGES ##
 if [[ -f "${tempHucDataDir}/osm_bridges_subset.gpkg" ]]; then
     echo -e "${startDiv}Burn in bridges ${hucNumber} ${current_branch_id}"
-    date -u
     Tstart
     args=(
         -g "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
@@ -378,7 +432,6 @@ fi
 ## Process roads FIMpact ##
 if  [[ -f "${tempHucDataDir}/osm_roads_subset.gpkg" ]]; then
     echo -e "${startDiv}Process roads FIMpact ${hucNumber} ${current_branch_id}"
-    date -u
     Tstart
     args=(
         -g "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
@@ -395,7 +448,6 @@ fi
 ## Process buildings FIMpact ##
 if [[ "$process_buildings_fimpact" = "True"  &&  -f $tempHucDataDir/buildings_subset.parquet ]]; then
     echo -e "${startDiv}Process buildings FIMpact ${hucNumber} ${current_branch_id}"
-    date -u
     Tstart
     args=(
         -g "${tempCurrentBranchDataDir}/rem_zeroed_masked_${current_branch_id}.tif"
@@ -406,7 +458,7 @@ if [[ "$process_buildings_fimpact" = "True"  &&  -f $tempHucDataDir/buildings_su
     python3 "${srcDir}/process_buildings_fimpact.py" "${args[@]}"
     Tcount
 elif [[ "$process_buildings_fimpact" != "True" ]]; then
-    echo -e $startDiv"Skipping buildings FIMpact processing (toggle off) for $hucNumber"
+    echo -e "${startDiv}Skipping buildings FIMpact processing (toggle off) for $hucNumber"
 else
     echo -e "${startDiv}No buildings data for ${hucNumber}"
 fi
@@ -414,6 +466,7 @@ fi
 ## EVALUATE CROSSWALK ##
 if [[ "${current_branch_id}" == "${branch_zero_id}" && "${evaluateCrosswalk}" == "1" ]]; then
     echo -e "${startDiv}Evaluate crosswalk ${hucNumber} ${current_branch_id}"
+    Tstart
     args=(
         -a "${tempCurrentBranchDataDir}/demDerived_reaches_split_filtered_addedAttributes_crosswalked_${current_branch_id}.parquet"
         -b "${b_arg}"
@@ -423,6 +476,7 @@ if [[ "${current_branch_id}" == "${branch_zero_id}" && "${evaluateCrosswalk}" ==
         -z "${current_branch_id}"
     )
     python3 "$toolsDir/evaluate_crosswalk.py" "${args[@]}"
+    Tcount
 fi
 
 if [[ "${huc2Identifier}" == "19" ]]; then

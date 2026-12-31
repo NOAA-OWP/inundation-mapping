@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import sys
 from contextlib import ExitStack
 from os.path import splitext
 from typing import List, Optional, Tuple, Union
@@ -138,6 +139,8 @@ def inundate(
     if hucs is None:
         assert not aggregate, "Pass HUCs file if aggregation is desired"
 
+    # print("checkpoint 1 - inundate")
+
     stack = ExitStack()
     # input rem
     if isinstance(rem, str):
@@ -171,6 +174,8 @@ def inundate(
     else:
         raise TypeError("Pass fiona collection or filepath for hucs")
 
+    # print("checkpoint 2 - inundate")
+
     depths_profile = rem.profile
     inundation_profile = catchments.profile
 
@@ -178,6 +183,8 @@ def inundate(
 
     # catchment stages dictionary
     if hydro_table is not None:
+        # print("checkpoint 3 - inundate")
+
         catchmentStagesDict, hucSet = __subset_hydroTable_to_forecast(
             hydro_table, forecast, subset_hucs, int_16, precalb_option
         )
@@ -185,6 +192,8 @@ def inundate(
         raise TypeError("Pass hydro table csv")
 
     if catchmentStagesDict is not None:
+        # print("checkpoint 4 - inundate")
+
         if src_table is not None:
             create_src_subset_csv(hydro_table, catchmentStagesDict, src_table)
 
@@ -205,6 +214,7 @@ def inundate(
         else:
             nodata = np.int32(inundation_profile['nodata'])
 
+        # print("checkpoint 5 - inundate")
         # make windows generator
         window_gen = __make_windows_generator(
             rem,
@@ -236,6 +246,8 @@ def inundate(
             inundation_polys += [future[2]]
 
     stack.close()
+
+    # print("checkpoint 6 - inundate")
 
     return inundation_rasters, depth_rasters, inundation_polys
 
@@ -533,7 +545,8 @@ def __make_windows_generator(
                     pass
                 else:
                     print("invalid mask type. Options are 'huc' or 'filter'")
-            except ValueError:  # shape doesn't overlap raster
+            except ValueError as ve:  # shape doesn't overlap raster
+                print(f"Value Error in __make_windows_generator [{huc}]: {ve}")
                 continue  # skip to next HUC
 
             hucCode = huc['properties'][hucColName]
@@ -639,7 +652,12 @@ def __subset_hydroTable_to_forecast(
         catchment stages dictionary and list of hucs
 
     """
+    # func_name = sys._getframe(0).f_code.co_name
+    # print(f"+++++++++++++++++ inside inundation.py/{func_name} - ")
+
     if isinstance(hydroTable, str):
+        # print(f"hydrotable name is {hydroTable}")
+
         htable_req_cols = [
             'HUC',
             'feature_id',
@@ -665,7 +683,6 @@ def __subset_hydroTable_to_forecast(
                     'submitter': object,
                     'obs_source': object,
                 },
-                low_memory=False,
                 usecols=htable_req_cols,
             )
         elif file_ext == "feather":
@@ -678,9 +695,19 @@ def __subset_hydroTable_to_forecast(
     else:
         raise TypeError("Pass path to hydro-table csv or Pandas DataFrame")
 
+    # print(f"len of hydrotable in subset_hydro is {len(hydroTable)}")
+
+    # Dec 2026: In previous sets, the lake ID appears to have been an error and always had the value
+    # of the feature. In the new one.. it is now -999 (switched)
+    # hydroTable = hydroTable[
+    #     hydroTable["LakeID"] == -999
+    # ]  # Subset hydroTable to include only non-lake catchments.
+
     hydroTable = hydroTable[
-        hydroTable["LakeID"] == -999
+        hydroTable["LakeID"] != -999
     ]  # Subset hydroTable to include only non-lake catchments.
+
+    # print(f"len of hydrotable in subset_hydro after subset is {len(hydroTable)}")
 
     # raises error if hydroTable is empty due to all segments being lakes
     if hydroTable.empty:
@@ -691,6 +718,7 @@ def __subset_hydroTable_to_forecast(
             forecast = pd.read_csv(forecast, dtype={'feature_id': str, 'discharge': float})
             forecast = forecast.set_index('feature_id')
         except UnicodeDecodeError:
+            print(f"UnicodeDecodeError [{forecast}]")
             forecast = read_nwm_forecast_file(forecast)
 
     elif isinstance(forecast, pd.DataFrame):
@@ -715,24 +743,37 @@ def __subset_hydroTable_to_forecast(
                         with open(subset_hucs[0]) as fh:
                             subset_hucs = fh.read().splitlines()
                     except FileNotFoundError:
+                        print(f"FileNotFoundError (if isinstance(subset_hucs, list)) [{subset_hucs[0]}]")
                         pass
             elif isinstance(subset_hucs, str):
                 try:
                     with open(subset_hucs) as fh:
                         subset_hucs = fh.read().splitlines()
                 except FileNotFoundError:
+                    print(f"FileNotFoundError (elif isinstance(subset_hucs, str)) [{subset_hucs}]")
                     subset_hucs = [subset_hucs]
 
             mask = hydroTable.index.get_level_values("HUC").str.startswith(tuple(subset_hucs))
             hydroTable = hydroTable.loc[mask]
 
     # join tables
+
     try:
+        # TODO: Dec 2026: fix this process of a "if", then a try/except, then an "else"
+
+        # print("hydroTable schema before the join is")
+        # print(hydroTable.info())
+
         hydroTable = hydroTable.join(forecast, on=['feature_id'], how='inner')
+
+        # print("hydroTable schema after the join is")
+        # print(hydroTable.info())
+
     except AttributeError:
         raise NoForecastFound("No forecast value found for the passed feature_ids in the Hydro-Table")
 
     else:
+        # TODO: Dec 2026: fix this process of a "if", then a try/except, then an "else"
 
         hid_groups = hydroTable.groupby(level='HydroID')
 
@@ -832,7 +873,20 @@ def create_src_subset_csv(hydro_table: str, catchmentStagesDict: dict, src_table
         Output filepath for subset synthetic rating curve
 
     """
-    src_df = pd.DataFrame({'HydroID': catchmentStagesDict[0], 'stage_inund': catchmentStagesDict[1]})
+    # Stops the new Pandas4Warning: Constructing a DataFrame from a list of sequences
+    # with mismatched lengths is deprecated
+    # src_df = pd.DataFrame.from_dict(catchmentStagesDict, orient='index')
+
+    # Retest this new merge conflict.
+    #     src_df = pd.DataFrame({'HydroID': catchmentStagesDict[0], 'stage_inund': catchmentStagesDict[1]})
+
+    max_len = max((len(v) for v in catchmentStagesDict.values()), default=0)
+    padded_dict = {k: list(v) + [np.nan] * (max_len - len(v)) for k, v in catchmentStagesDict.items()}
+    src_df = pd.DataFrame.from_dict(padded_dict, orient='index')
+
+    src_df = src_df.reset_index()
+    src_df.columns = ['HydroID', 'stage_inund']
+
     htable_req_cols = ['HUC', 'feature_id', 'HydroID', 'stage', 'discharge_cms', 'LakeID']
     df_htable = pd.read_csv(
         hydro_table,

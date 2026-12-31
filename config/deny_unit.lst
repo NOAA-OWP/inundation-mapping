@@ -22,7 +22,6 @@ dem_meters.tif
 dem_meters_orig.tif
 dem_meters_pit_fill.tif
 DEM_Domain.parquet
-flowdir_d8_burned_filled.tif
 flows_grid_boolean.tif
 # LandSea_subset.gpkg
 # LeveeProtectedAreas_subset.gpkg
@@ -42,7 +41,6 @@ nws_lid.gpkg
 # osm_roads_fimpact.csv
 # osm_roads_subset.gpkg
 # ras_elev_table.csv
-reformat_ras_rating_curve_points_rel_101.gpkg
 # usgs_elev_table.csv
 usgs_gages.gpkg
 # usgs_subset_gages.gpkg

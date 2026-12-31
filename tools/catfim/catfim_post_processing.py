@@ -86,7 +86,8 @@ def catfim_post_processing(output_folder):
         # ---------------------
         # Create a post-processing logger (temp folder may be shared with pre-processing)
         temp_folder = os.path.join(output_folder, "temp")
-        log_file_path = sf.setup_file_logger(temp_folder, "catfim_post_processing")
+        log_file_prefix = "catfim_post_processing"
+        log_file_path = sf.setup_file_logger(temp_folder, log_file_prefix)
         is_logging_loaded = True
 
         logging.info(f"Begin CatFIM post-processing for {catfim_type_name} at {dt_string} (UTC)")
@@ -232,7 +233,7 @@ def catfim_post_processing(output_folder):
 
             # Concatenate sites GeoDataFrames into one GDF and update LID column name
             compiled_sites_gdf = gpd.pd.concat(compiled_sites_gdf_list, ignore_index=True)
-            compiled_sites_gdf.rename(columns={'nws_lid': 'ahps_lid'}, inplace=True)
+            compiled_sites_gdf = compiled_sites_gdf.rename(columns={'nws_lid': 'ahps_lid'})
 
             # Save the compiled GeoDataFrames to GeoPackage files
             write_geodataframe(compiled_sites_gdf, sites_gpkg_path, index=False)
@@ -261,7 +262,7 @@ def catfim_post_processing(output_folder):
 
             # Concatenate library GeoDataFrames into one GDF and update LID column name
             compiled_library_gdf = gpd.pd.concat(compiled_library_gdf_list, ignore_index=True)
-            compiled_library_gdf.rename(columns={'nws_lid': 'ahps_lid'}, inplace=True)
+            compiled_library_gdf = compiled_library_gdf.rename(columns={'nws_lid': 'ahps_lid'})
 
             write_geodataframe(compiled_library_gdf, library_gpkg_path, index=False)
             # compiled_library_gdf.to_file(  # TODO: Clean up
@@ -292,6 +293,7 @@ def catfim_post_processing(output_folder):
         duration_msg = sf.calculate_duration_msg(overall_start_time)
         logging.info(f"End CatFIM post-processing - {duration_msg}")
         logging.info("")
+        sf.cleanup_log_error_warnings_files(temp_folder, log_file_prefix)  # removes empty error/warning files
         print("================================")
         print("")
 
