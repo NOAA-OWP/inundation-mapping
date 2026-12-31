@@ -2,8 +2,10 @@
 """
 Generate an animated GIF of hourly flood inundation depths over a target lat/lon
 and zoom window using a pre-computed HUC8 REM+SRC Zarr store (build_huc_rem_zarr.py),
-an NWM hourly forecast Parquet file (AnA lookback + Short-Range forecast), and an
-optional semi-transparent FEMA NFHL (100_year / 500_year) flood hazard underlay.
+an NWM hourly forecast Parquet file (AnA lookback + Short-Range forecast), an
+optional semi-transparent FEMA NFHL (100_year / 500_year) flood hazard underlay,
+and optional dynamic road-impact highlighting (<0.5 ft dry grey, 0.5-1.5 ft
+amber/yellow casing, >=1.5 ft red/coral glow) with anti-sliver safeguards.
 """
 
 import argparse
@@ -14,8 +16,9 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -34,20 +37,43 @@ WEB_MERCATOR_HALF_CIRCUM = 20037508.342789244
 INITIAL_WEB_MERCATOR_RES = (2.0 * WEB_MERCATOR_HALF_CIRCUM) / 256.0  # m/px at zoom 0
 MM_TO_M = np.float32(0.001)
 M_TO_FT = np.float32(3.2808399)
+M_TO_MI = 0.000621371192
 STAGE_DRY_SENTINEL = np.float32(-9999.0)
 
-# Standard FEMA NFHL Web Symbology RGB values:
-#   - 1% Annual Chance (100_year): Cyan / Aqua
-#   - 0.2% Annual Chance (500_year): Orange
+# Standard FEMA NFHL Web Symbology RGB values
 FEMA_100YR_RGB = (0, 230, 255)
 FEMA_500YR_RGB = (255, 128, 0)
+
+# Road Impact Symbology RGB values
+ROAD_SHALLOW_CORE_RGB = (255, 232, 42)  # Bright highway yellow center (0.5 - 1.5 ft)
+ROAD_SHALLOW_CASE_RGB = (245, 145, 0)  # Rich amber casing
+ROAD_SHALLOW_RIM_RGB = (92, 45, 0)  # Subtle dark bronze contrast keyline
+ROAD_HAZARD_CORE_RGB = (255, 56, 56)  # High-contrast bright red-coral core (>= 1.5 ft)
+ROAD_HAZARD_RIM_RGB = (190, 18, 36)  # Crisp crimson edge
+ROAD_HAZARD_GLOW1_RGB = (255, 82, 71)  # Inner vibrant coral glow
+ROAD_HAZARD_GLOW2_RGB = (255, 107, 94)  # Outer soft coral glow
+
+
+@dataclass
+class RoadImpactSampler:
+    """Pre-computed station-point and native-pixel-run structures for fast road impact evaluation."""
+
+    pt_to_run: np.ndarray  # (N_pts,) int32 mapping station point -> native pixel run
+    pt_vr: np.ndarray  # (N_pts,) int32 viewport row
+    pt_vc: np.ndarray  # (N_pts,) int32 viewport col
+    pt_in_vp: np.ndarray  # (N_pts,) bool inside visible canvas
+    pt_w_m: np.ndarray  # (N_pts,) float32 physical road meters represented by point
+    run_zr: np.ndarray  # (N_runs,) int32 native Zarr window row
+    run_zc: np.ndarray  # (N_runs,) int32 native Zarr window col
+    run_chain: np.ndarray  # (N_runs,) int32 continuous polyline ID
+    run_is_nick: np.ndarray  # (N_runs,) bool True when chord inside 10m pixel < min_pixel_chord_m
+    total_road_m: float  # Total non-bridge road length (m) inside viewport
 
 
 # ------------------------------------------------------------------------------
 # Depth Colormaps (256-entry RGB float32 tables)
 # ------------------------------------------------------------------------------
 COLORMAP_STOPS: Dict[str, List[Tuple[float, Tuple[int, int, int]]]] = {
-    # Shallow cyan -> sky blue -> royal blue -> deep navy -> dark violet
     "water": [
         (0.00, (125, 226, 255)),
         (0.20, (56, 189, 248)),
@@ -55,7 +81,6 @@ COLORMAP_STOPS: Dict[str, List[Tuple[float, Tuple[int, int, int]]]] = {
         (0.72, (29, 58, 186)),
         (1.00, (49, 16, 104)),
     ],
-    # Shallow cyan -> cobalt -> purple -> high-hazard magenta/coral
     "hazard": [
         (0.00, (110, 231, 249)),
         (0.25, (37, 150, 243)),
@@ -63,7 +88,6 @@ COLORMAP_STOPS: Dict[str, List[Tuple[float, Tuple[int, int, int]]]] = {
         (0.75, (147, 51, 234)),
         (1.00, (225, 29, 116)),
     ],
-    # High-contrast perceptual rainbow ramp
     "turbo": [
         (0.00, (48, 188, 237)),
         (0.25, (40, 229, 157)),
@@ -102,7 +126,7 @@ def choose_nice_vmax(peak_depth_display: float, units: str) -> float:
 
 
 # ------------------------------------------------------------------------------
-# Web Mercator Viewport, Basemap Tile, Roads & FEMA NFHL Helpers
+# Web Mercator Viewport, Basemap Tile, FEMA NFHL & Road Impact Helpers
 # ------------------------------------------------------------------------------
 def compute_viewport_3857(
     lat: float, lon: float, zoom: float, width_px: int, height_px: int
@@ -133,10 +157,7 @@ def _lonlat_to_tile_xy_frac(lon: float, lat: float, z_int: int) -> Tuple[float, 
 
 
 def _restyle_osm_to_monochrome(img_rgb: Image.Image, theme: str) -> Image.Image:
-    """
-    Convert standard colorful OpenStreetMap RGB tiles into a neutral white/light-grey
-    or dark-grey road basemap so flood depth colors stand out clearly.
-    """
+    """Convert colorful OpenStreetMap RGB tiles into a neutral light or dark road basemap."""
     arr = np.asarray(img_rgb, dtype=np.float32)
     lum = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
 
@@ -160,9 +181,7 @@ def fetch_xyz_basemap(
     carto_key: Optional[str] = None,
     workers: int = 4,
 ) -> Image.Image:
-    """
-    Fetch and stitch a light or dark Web Mercator road basemap covering `bounds_3857`.
-    """
+    """Fetch and stitch a light or dark Web Mercator road basemap covering `bounds_3857`."""
     bg_rgb = (244, 246, 248) if theme == "light" else (26, 30, 36)
     if provider == "none":
         return Image.new("RGB", (width_px, height_px), bg_rgb)
@@ -218,7 +237,7 @@ def fetch_xyz_basemap(
     z_o = max(1, min(19, int(round(zoom))))
     chain.append(("osm", z_o, [f"https://tile.openstreetmap.org/{z_o}/{{x}}/{{y}}.png"]))
 
-    headers = {"User-Agent": "NOAA-OWP-FIM-Depth-Animator/1.1 (Python/requests)"}
+    headers = {"User-Agent": "NOAA-OWP-FIM-Depth-Animator/1.2 (Python/requests)"}
     subdomains = ("a", "b", "c", "d")
 
     for prov_name, z_int, url_templates in chain:
@@ -296,69 +315,6 @@ def fetch_xyz_basemap(
     return Image.new("RGB", (width_px, height_px), bg_rgb)
 
 
-def burn_local_roads_gpkg(
-    basemap_rgb: Image.Image,
-    roads_gpkg: Path,
-    bounds_3857: Tuple[float, float, float, float],
-    dst_transform: Affine,
-    theme: str,
-) -> Image.Image:
-    """Optional offline/supplemental road overlay from a local OSM roads GeoPackage."""
-    import geopandas as gpd
-
-    gpd.options.io_engine = "pyogrio"
-    sample = gpd.read_file(roads_gpkg, rows=1)
-    src_crs = sample.crs or CRS.from_epsg(4326)
-    bbox_src = transform_bounds("EPSG:3857", src_crs, *bounds_3857, densify_pts=21)
-
-    roads_gdf = gpd.read_file(roads_gpkg, bbox=bbox_src)
-    if roads_gdf.empty:
-        return basemap_rgb
-
-    if roads_gdf.crs and roads_gdf.crs != CRS.from_epsg(3857):
-        roads_gdf = roads_gdf.to_crs("EPSG:3857")
-
-    w, h = basemap_rgb.size
-    arr = np.array(basemap_rgb, dtype=np.uint8)
-
-    major_types = {"motorway", "trunk", "primary", "secondary", "motorway_link", "trunk_link", "primary_link"}
-    if "highway" in roads_gdf.columns:
-        is_major = roads_gdf["highway"].astype(str).isin(major_types)
-        minor_geoms = [g for g in roads_gdf.loc[~is_major].geometry if g is not None and not g.is_empty]
-        major_geoms = [g for g in roads_gdf.loc[is_major].geometry if g is not None and not g.is_empty]
-    else:
-        minor_geoms = [g for g in roads_gdf.geometry if g is not None and not g.is_empty]
-        major_geoms = []
-
-    minor_col = np.array([175, 182, 192] if theme == "light" else [76, 84, 96], dtype=np.uint8)
-    major_col = np.array([130, 138, 150] if theme == "light" else [118, 128, 144], dtype=np.uint8)
-
-    if minor_geoms:
-        m_mask = rasterize(
-            ((g, 1) for g in minor_geoms),
-            out_shape=(h, w),
-            transform=dst_transform,
-            fill=0,
-            all_touched=True,
-            dtype="uint8",
-        )
-        arr[m_mask > 0] = minor_col
-
-    if major_geoms:
-        px_m = abs(dst_transform.a)
-        maj_mask = rasterize(
-            ((g.buffer(px_m * 0.8), 1) for g in major_geoms),
-            out_shape=(h, w),
-            transform=dst_transform,
-            fill=0,
-            all_touched=True,
-            dtype="uint8",
-        )
-        arr[maj_mask > 0] = major_col
-
-    return Image.fromarray(arr, mode="RGB")
-
-
 def _list_gpkg_layers(gpkg_path: Path) -> List[str]:
     """List layer names in a GeoPackage using pyogrio, geopandas, or fiona."""
     try:
@@ -392,6 +348,527 @@ def _mask_perimeter_1px(mask: np.ndarray) -> np.ndarray:
     return mask & ~eroded
 
 
+def _dilate_disk(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Fast 2D boolean disk dilation of `radius` pixels using pure NumPy slice shifts."""
+    if radius <= 0 or not np.any(mask):
+        return mask.copy()
+    h, w = mask.shape
+    out = np.zeros((h, w), dtype=bool)
+    r2 = radius * radius
+    for dy in range(-radius, radius + 1):
+        y_src0 = max(0, -dy)
+        y_src1 = h - max(0, dy)
+        y_dst0 = max(0, dy)
+        y_dst1 = h - max(0, -dy)
+        if y_src1 <= y_src0:
+            continue
+        for dx in range(-radius, radius + 1):
+            if dy * dy + dx * dx > r2:
+                continue
+            x_src0 = max(0, -dx)
+            x_src1 = w - max(0, dx)
+            x_dst0 = max(0, dx)
+            x_dst1 = w - max(0, -dx)
+            if x_src1 <= x_src0:
+                continue
+            out[y_dst0:y_dst1, x_dst0:x_dst1] |= mask[y_src0:y_src1, x_src0:x_src1]
+    return out
+
+
+def _label_8connected_bool(mask: np.ndarray) -> Tuple[np.ndarray, int]:
+    """Label 8-connected True pixels in a 2D boolean mask (uses scipy if available, fast BFS fallback)."""
+    if not np.any(mask):
+        return np.zeros(mask.shape, dtype=np.int32), 0
+    try:
+        from scipy.ndimage import label as ndi_label
+
+        return ndi_label(mask, structure=np.ones((3, 3), dtype=np.int8))
+    except ImportError:
+        pass
+
+    h, w = mask.shape
+    labels = np.zeros((h, w), dtype=np.int32)
+    ys, xs = np.nonzero(mask)
+    cur_label = 0
+    for y0, x0 in zip(ys.tolist(), xs.tolist()):
+        if labels[y0, x0] != 0:
+            continue
+        cur_label += 1
+        labels[y0, x0] = cur_label
+        stack = [(y0, x0)]
+        while stack:
+            cy, cx = stack.pop()
+            y_min = 0 if cy == 0 else cy - 1
+            y_max = h - 1 if cy == h - 1 else cy + 1
+            x_min = 0 if cx == 0 else cx - 1
+            x_max = w - 1 if cx == w - 1 else cx + 1
+            for ny in range(y_min, y_max + 1):
+                for nx in range(x_min, x_max + 1):
+                    if mask[ny, nx] and labels[ny, nx] == 0:
+                        labels[ny, nx] = cur_label
+                        stack.append((ny, nx))
+    return labels, cur_label
+
+
+def _iter_linestring_parts(geom) -> Iterator:
+    """Yield 2D-compatible LineString parts from LineString, MultiLineString, or GeometryCollection."""
+    if geom is None or geom.is_empty:
+        return
+    gtype = geom.geom_type
+    if gtype == "LineString":
+        if len(geom.coords) >= 2:
+            yield geom
+    elif gtype in ("MultiLineString", "GeometryCollection"):
+        for sub in geom.geoms:
+            yield from _iter_linestring_parts(sub)
+
+
+def _is_truthy_osm_structure_tag(series: pd.Series) -> pd.Series:
+    """Identify rows tagged as OSM bridges or tunnels (e.g., bridge='yes', 'viaduct', '1')."""
+    negatives = {"", "no", "false", "0", "none", "nan", "null"}
+    norm = series.fillna("").astype(str).str.strip().str.lower()
+    return ~norm.isin(negatives)
+
+
+def prepare_roads_basemap_and_sampler(
+    basemap_rgb: Image.Image,
+    roads_parquet: Path,
+    bounds_3857: Tuple[float, float, float, float],
+    dst_transform: Affine,
+    win_transform: Affine,
+    zarr_crs: CRS,
+    win_shape: Tuple[int, int],
+    ground_res_m: float,
+    theme: str,
+    min_pixel_chord_m: float = 4.0,
+) -> Tuple[Image.Image, Optional[RoadImpactSampler]]:
+    import json
+
+    import geopandas as gpd
+    import pyarrow.parquet as pq
+    from shapely.geometry import LineString
+    from shapely.ops import linemerge, unary_union
+
+    roads_parquet = Path(roads_parquet)
+    if not roads_parquet.exists():
+        print(f"Warning: Roads Parquet file not found at '{roads_parquet}'; skipping roads layer.")
+        return basemap_rgb, None
+
+    pad_3857 = (bounds_3857[0] - 60.0, bounds_3857[1] - 60.0, bounds_3857[2] + 60.0, bounds_3857[3] + 60.0)
+
+    try:
+        schema = pq.read_schema(roads_parquet)
+        raw_meta = schema.metadata or {}
+        geo_meta = json.loads(raw_meta[b"geo"].decode("utf-8")) if b"geo" in raw_meta else None
+
+        if geo_meta is not None:
+            geom_col = geo_meta.get("primary_column", "geometry")
+            col_meta = geo_meta.get("columns", {}).get(geom_col, {})
+            crs_info = col_meta.get("crs")
+            src_crs = CRS.from_user_input(crs_info) if crs_info else CRS.from_epsg(4326)
+            has_covering_bbox = "covering" in col_meta
+        else:
+            geom_col = "geometry" if "geometry" in schema.names else "geom"
+            src_crs = CRS.from_epsg(4326)
+            has_covering_bbox = False
+
+        # Project only geometry + road class/structure columns needed for styling & bridge exclusion
+        wanted_attrs = {"highway", "fclass", "bridge", "tunnel"}
+        use_cols = [geom_col] + [c for c in schema.names if c != geom_col and c.lower() in wanted_attrs]
+        bbox_src = transform_bounds("EPSG:3857", src_crs, *pad_3857, densify_pts=21)
+
+        if geo_meta is not None:
+            roads_gdf = None
+            if has_covering_bbox:
+                try:
+                    roads_gdf = gpd.read_parquet(roads_parquet, columns=use_cols, bbox=bbox_src)
+                except ValueError:
+                    roads_gdf = None
+            if roads_gdf is None:
+                roads_gdf = gpd.read_parquet(roads_parquet, columns=use_cols)
+                if roads_gdf.crs and roads_gdf.crs != src_crs:
+                    bbox_src = transform_bounds("EPSG:3857", roads_gdf.crs, *pad_3857, densify_pts=21)
+                roads_gdf = roads_gdf.cx[bbox_src[0] : bbox_src[2], bbox_src[1] : bbox_src[3]]
+        else:
+            # Fallback for plain Parquet files storing WKB bytes or WKT strings
+            df = pd.read_parquet(roads_parquet, columns=use_cols)
+            non_null = df[geom_col].dropna()
+            if df.empty or non_null.empty:
+                roads_gdf = gpd.GeoDataFrame(df, geometry=[], crs=src_crs)
+            else:
+                sample_val = non_null.iloc[0]
+                if isinstance(sample_val, (bytes, bytearray, memoryview)):
+                    geoms = gpd.GeoSeries.from_wkb(df[geom_col], crs=src_crs)
+                else:
+                    geoms = gpd.GeoSeries.from_wkt(df[geom_col].astype(str), crs=src_crs)
+                roads_gdf = gpd.GeoDataFrame(df.drop(columns=[geom_col]), geometry=geoms, crs=src_crs)
+                roads_gdf = roads_gdf.cx[bbox_src[0] : bbox_src[2], bbox_src[1] : bbox_src[3]]
+    except Exception as exc:
+        print(f"Warning: Failed reading roads Parquet '{roads_parquet}': {exc}")
+        return basemap_rgb, None
+
+    if roads_gdf.empty:
+        print(f"Roads Parquet '{roads_parquet.name}' loaded, but 0 road segments intersect viewport.")
+        return basemap_rgb, None
+
+    if roads_gdf.crs is None:
+        roads_gdf = roads_gdf.set_crs("EPSG:4326")
+
+    # 1. Render muted grey dry roads onto basemap (including bridges so road network looks complete)
+    roads_3857 = roads_gdf.to_crs("EPSG:3857") if roads_gdf.crs != CRS.from_epsg(3857) else roads_gdf
+    vp_w, vp_h = basemap_rgb.size
+    arr = np.array(basemap_rgb, dtype=np.uint8)
+
+    col_lookup = {c.lower(): c for c in roads_3857.columns}
+    hw_col = col_lookup.get("highway") or col_lookup.get("fclass")
+    major_types = {"motorway", "trunk", "primary", "secondary", "motorway_link", "trunk_link", "primary_link"}
+
+    if hw_col is not None:
+        is_major = roads_3857[hw_col].astype(str).str.lower().isin(major_types)
+        minor_geoms = [g for g in roads_3857.loc[~is_major].geometry if g is not None and not g.is_empty]
+        major_geoms = [g for g in roads_3857.loc[is_major].geometry if g is not None and not g.is_empty]
+    else:
+        minor_geoms = [g for g in roads_3857.geometry if g is not None and not g.is_empty]
+        major_geoms = []
+
+    minor_col = np.array([175, 182, 192] if theme == "light" else [76, 84, 96], dtype=np.uint8)
+    major_col = np.array([136, 144, 156] if theme == "light" else [114, 124, 140], dtype=np.uint8)
+
+    if minor_geoms:
+        m_mask = rasterize(
+            ((g, 1) for g in minor_geoms),
+            out_shape=(vp_h, vp_w),
+            transform=dst_transform,
+            fill=0,
+            all_touched=False,
+            dtype="uint8",
+        )
+        arr[m_mask > 0] = minor_col
+
+    if major_geoms:
+        maj_center = rasterize(
+            ((g, 1) for g in major_geoms),
+            out_shape=(vp_h, vp_w),
+            transform=dst_transform,
+            fill=0,
+            all_touched=False,
+            dtype="uint8",
+        )
+        maj_mask = _dilate_disk(maj_center > 0, radius=1 if ground_res_m < 12.0 else 0)
+        arr[maj_mask] = major_col
+
+    basemap_with_roads = Image.fromarray(arr, mode="RGB")
+
+    # 2. Exclude bridge & tunnel features from flood-impact highlighting
+    impact_df = roads_gdf
+    excluded_structures = 0
+    for struct_key in ("bridge", "tunnel"):
+        actual_col = col_lookup.get(struct_key)
+        if actual_col is not None:
+            is_struct = _is_truthy_osm_structure_tag(impact_df[actual_col])
+            n_drop = int(np.count_nonzero(is_struct))
+            if n_drop > 0:
+                impact_df = impact_df.loc[~is_struct]
+                excluded_structures += n_drop
+
+    if impact_df.empty:
+        print(
+            f"All {excluded_structures} road features in view were bridges/tunnels; 0 surface roads to evaluate."
+        )
+        return basemap_with_roads, None
+
+    # Project impact roads to native metric CRS (use zarr_crs if projected, else EPSG:5070)
+    sample_crs = zarr_crs if zarr_crs.is_projected else CRS.from_epsg(5070)
+    unit_to_m = float(sample_crs.axis_info[0].unit_conversion_factor) if sample_crs.is_projected else 1.0
+    impact_proj = impact_df.to_crs(sample_crs) if impact_df.crs != sample_crs else impact_df
+
+    # Force 2D LineStrings and stitch catchment-split segments back into continuous polylines
+    raw_lines_2d: List[LineString] = []
+    for geom in impact_proj.geometry:
+        for part in _iter_linestring_parts(geom):
+            xy = np.asarray(part.coords, dtype=np.float64)[:, :2]
+            if len(xy) >= 2:
+                raw_lines_2d.append(LineString(xy))
+
+    if not raw_lines_2d:
+        return basemap_with_roads, None
+
+    try:
+        try:
+            import shapely
+
+            merged_geom = shapely.line_merge(shapely.union_all(raw_lines_2d))
+        except Exception:
+            merged_geom = linemerge(unary_union(raw_lines_2d))
+        merged_lines = list(_iter_linestring_parts(merged_geom))
+    except Exception:
+        merged_lines = raw_lines_2d
+
+    # 3. Sample dense station points along every merged polyline (guaranteed <= 0.45 viewport px & <= 2.0 m)
+    sample_step_m = min(2.0, max(0.5, 0.45 * ground_res_m))
+    xs_list: List[np.ndarray] = []
+    ys_list: List[np.ndarray] = []
+    wm_list: List[np.ndarray] = []
+    lid_list: List[np.ndarray] = []
+
+    for line_idx, line in enumerate(merged_lines):
+        coords = np.asarray(line.coords, dtype=np.float64)[:, :2]
+        diffs = np.diff(coords, axis=0)
+        seg_m = np.hypot(diffs[:, 0], diffs[:, 1]) * unit_to_m
+        keep_seg = seg_m > 1e-6
+        if not np.any(keep_seg):
+            continue
+        if not np.all(keep_seg):
+            # Re-filter degenerate duplicate vertices
+            pts_keep = np.concatenate(([True], keep_seg))
+            coords = coords[pts_keep]
+            diffs = np.diff(coords, axis=0)
+            seg_m = np.hypot(diffs[:, 0], diffs[:, 1]) * unit_to_m
+
+        total_m = float(np.sum(seg_m))
+        if total_m < 1.0:
+            continue
+
+        n_pts = max(1, int(math.ceil(total_m / sample_step_m)))
+        w_each = np.float32(total_m / n_pts)
+        d_targets = (np.arange(n_pts, dtype=np.float64) + 0.5) * float(w_each)
+
+        cum_m = np.empty(len(seg_m) + 1, dtype=np.float64)
+        cum_m[0] = 0.0
+        np.cumsum(seg_m, out=cum_m[1:])
+
+        s_idx = np.clip(np.searchsorted(cum_m, d_targets, side="right") - 1, 0, len(seg_m) - 1)
+        frac = (d_targets - cum_m[s_idx]) / seg_m[s_idx]
+
+        xs_list.append(coords[s_idx, 0] + frac * diffs[s_idx, 0])
+        ys_list.append(coords[s_idx, 1] + frac * diffs[s_idx, 1])
+        wm_list.append(np.full(n_pts, w_each, dtype=np.float32))
+        lid_list.append(np.full(n_pts, line_idx, dtype=np.int32))
+
+    if not xs_list:
+        return basemap_with_roads, None
+
+    px_proj = np.concatenate(xs_list)
+    py_proj = np.concatenate(ys_list)
+    pw_m = np.concatenate(wm_list)
+    plid = np.concatenate(lid_list)
+    orig_seq = np.arange(len(px_proj), dtype=np.int32)
+
+    # Map station points -> native Zarr window (zr, zc)
+    if sample_crs != zarr_crs:
+        to_zarr = Transformer.from_crs(sample_crs, zarr_crs, always_xy=True)
+        zx, zy = to_zarr.transform(px_proj, py_proj)
+    else:
+        zx, zy = px_proj, py_proj
+
+    inv_win = ~win_transform
+    z_col_f, z_row_f = inv_win * (zx, zy)
+    zr = np.floor(z_row_f).astype(np.int32)
+    zc = np.floor(z_col_f).astype(np.int32)
+
+    # Map station points -> Web Mercator viewport (vr, vc)
+    to_3857 = Transformer.from_crs(sample_crs, "EPSG:3857", always_xy=True)
+    mx, my = to_3857.transform(px_proj, py_proj)
+    inv_vp = ~dst_transform
+    v_col_f, v_row_f = inv_vp * (mx, my)
+    vr = np.floor(v_row_f).astype(np.int32)
+    vc = np.floor(v_col_f).astype(np.int32)
+
+    win_h, win_w = win_shape
+    in_zarr = (zr >= 0) & (zr < win_h) & (zc >= 0) & (zc < win_w)
+    in_vp_pad = (vr >= -8) & (vr < vp_h + 8) & (vc >= -8) & (vc < vp_w + 8)
+    keep = in_zarr & in_vp_pad
+    if not np.any(keep):
+        return basemap_with_roads, None
+
+    zr = zr[keep]
+    zc = zc[keep]
+    vr = vr[keep]
+    vc = vc[keep]
+    pw_m = pw_m[keep]
+    plid = plid[keep]
+    orig_seq = orig_seq[keep]
+
+    in_vp = (vr >= 0) & (vr < vp_h) & (vc >= 0) & (vc < vp_w)
+    total_vp_road_m = float(np.sum(pw_m[in_vp]))
+
+    # Break polyline chains wherever polyline ID changes or filtered sequence has a gap
+    n_kept = len(zr)
+    new_chain = np.ones(n_kept, dtype=bool)
+    if n_kept > 1:
+        new_chain[1:] = (plid[1:] != plid[:-1]) | ((orig_seq[1:] - orig_seq[:-1]) != 1)
+    chain_id = np.cumsum(new_chain).astype(np.int32)
+
+    # Group contiguous points along each chain that fall inside the SAME native 10 m Zarr pixel
+    new_run = np.ones(n_kept, dtype=bool)
+    if n_kept > 1:
+        new_run[1:] = (chain_id[1:] != chain_id[:-1]) | (zr[1:] != zr[:-1]) | (zc[1:] != zc[:-1])
+
+    run_starts = np.nonzero(new_run)[0]
+    pt_to_run = (np.cumsum(new_run) - 1).astype(np.int32)
+
+    run_zr = zr[run_starts]
+    run_zc = zc[run_starts]
+    run_chain = chain_id[run_starts]
+    run_chord_m = np.bincount(pt_to_run, weights=pw_m).astype(np.float32)
+    run_is_nick = run_chord_m < float(min_pixel_chord_m)
+
+    sampler = RoadImpactSampler(
+        pt_to_run=pt_to_run,
+        pt_vr=vr,
+        pt_vc=vc,
+        pt_in_vp=in_vp,
+        pt_w_m=pw_m,
+        run_zr=run_zr,
+        run_zc=run_zc,
+        run_chain=run_chain,
+        run_is_nick=run_is_nick,
+        total_road_m=total_vp_road_m,
+    )
+    print(
+        f"Prepared roads overlay: {len(merged_lines):,} merged polylines ({total_vp_road_m * 0.001:.1f} km in view, "
+        f"excluded {excluded_structures} bridge/tunnel segments, {len(run_zr):,} native pixel runs)."
+    )
+    return basemap_with_roads, sampler
+
+
+def evaluate_frame_road_impacts(
+    sampler: RoadImpactSampler,
+    native_max_depth_m: np.ndarray,
+    vp_shape: Tuple[int, int],
+    ground_res_m: float,
+    shallow_thresh_ft: float = 0.5,
+    hazard_thresh_ft: float = 1.5,
+    min_impact_m: float = 15.0,
+) -> Tuple[np.ndarray, np.ndarray, float, float]:
+    """
+    Evaluate flooded road stretches on native Zarr depths with anti-sliver filtering:
+      1. Sample native Zarr depth (in feet) per road-pixel run (`>= shallow_thresh_ft`).
+      2. Reject corner-grazing pixel clips (`run_is_nick`) unless sandwiched on both
+         sides along the same road polyline by flooded runs (at least one interior-wet).
+      3. Project surviving flooded road points onto the viewport `(H, W)` grid and
+         drop any 8-connected road cluster shorter than `min_impact_m` or `< 2` pixels.
+      4. Split confirmed road pixels into `shallow_mask` (0.5-1.5 ft) and `hazard_mask` (>=1.5 ft),
+         and return exact physical road meters in each tier.
+    """
+    vp_h, vp_w = vp_shape
+    empty = np.zeros((vp_h, vp_w), dtype=bool)
+
+    run_depth_ft = native_max_depth_m[sampler.run_zr, sampler.run_zc] * M_TO_FT
+    raw_wet = run_depth_ft >= np.float32(shallow_thresh_ft)
+    if not np.any(raw_wet):
+        return empty, empty, 0.0, 0.0
+
+    # Safeguard A: Reject corner-nick runs unless bridged on BOTH sides along the same polyline
+    interior_wet = raw_wet & (~sampler.run_is_nick)
+    n_runs = len(raw_wet)
+    bridged_nick = np.zeros(n_runs, dtype=bool)
+    if n_runs >= 3:
+        same_prev = sampler.run_chain[1:-1] == sampler.run_chain[:-2]
+        same_next = sampler.run_chain[1:-1] == sampler.run_chain[2:]
+        both_wet = raw_wet[:-2] & raw_wet[2:]
+        has_interior_neighbor = interior_wet[:-2] | interior_wet[2:]
+        bridged_nick[1:-1] = same_prev & same_next & both_wet & has_interior_neighbor
+
+    valid_run_wet = interior_wet | (raw_wet & sampler.run_is_nick & bridged_nick)
+    if not np.any(valid_run_wet):
+        return empty, empty, 0.0, 0.0
+
+    # Map confirmed wet runs back to visible station points
+    pt_wet = valid_run_wet[sampler.pt_to_run] & sampler.pt_in_vp
+    if not np.any(pt_wet):
+        return empty, empty, 0.0, 0.0
+
+    idx_pts = np.nonzero(pt_wet)[0]
+    vr = sampler.pt_vr[idx_pts]
+    vc = sampler.pt_vc[idx_pts]
+    pw = sampler.pt_w_m[idx_pts]
+    p_depth_ft = run_depth_ft[sampler.pt_to_run[idx_pts]]
+
+    vp_depth_ft = np.zeros((vp_h, vp_w), dtype=np.float32)
+    vp_len_raw_m = np.zeros((vp_h, vp_w), dtype=np.float32)
+    np.maximum.at(vp_depth_ft, (vr, vc), p_depth_ft)
+    np.add.at(vp_len_raw_m, (vr, vc), pw)
+
+    wet_road_px = vp_depth_ft >= np.float32(shallow_thresh_ft)
+
+    # Safeguard B: Connected flooded road cluster gate (physical length >= min_impact_m AND >= 2 canvas px)
+    labels, n_comp = _label_8connected_bool(wet_road_px)
+    if n_comp == 0:
+        return empty, empty, 0.0, 0.0
+
+    # Cap per-pixel weight for the anti-sliver threshold so duplicate overlapping OSM ways cannot bypass min_impact_m
+    capped_px_m = np.minimum(vp_len_raw_m, np.float32(1.45 * ground_res_m))
+    comp_len_m = np.bincount(labels.ravel(), weights=capped_px_m.ravel())
+    comp_px_cnt = np.bincount(labels.ravel())
+
+    keep_comp = (comp_len_m >= float(min_impact_m)) & (comp_px_cnt >= 2)
+    keep_comp[0] = False
+    confirmed_px = keep_comp[labels]
+    if not np.any(confirmed_px):
+        return empty, empty, 0.0, 0.0
+
+    hazard_mask = confirmed_px & (vp_depth_ft >= np.float32(hazard_thresh_ft))
+    shallow_mask = confirmed_px & (~hazard_mask)
+
+    # Sum exact physical road meters on confirmed viewport pixels
+    shallow_m = float(np.sum(vp_len_raw_m[shallow_mask]))
+    hazard_m = float(np.sum(vp_len_raw_m[hazard_mask]))
+    return shallow_mask, hazard_mask, shallow_m, hazard_m
+
+
+def composite_road_impacts_onto_frame(
+    blended_rgb_f32: np.ndarray, shallow_mask: np.ndarray, hazard_mask: np.ndarray, zoom: float
+) -> np.ndarray:
+    """
+    Overlay cased amber/yellow shallow roads (0.5-1.5 ft) and high-contrast
+    red/coral glowing hazardous roads (>= 1.5 ft) on top of the flood depth frame.
+    """
+    out = blended_rgb_f32
+    core_r = 1 if zoom >= 14.2 else 0
+
+    # 1. Shallow Water on Roadway (0.5 - 1.5 ft): Bright Amber / Yellow Casing
+    if np.any(shallow_mask):
+        sh_core = _dilate_disk(shallow_mask, core_r)
+        sh_case_full = _dilate_disk(shallow_mask, core_r + 1)
+        sh_rim_full = _dilate_disk(shallow_mask, core_r + 2)
+
+        sh_case = sh_case_full & (~sh_core)
+        sh_rim = sh_rim_full & (~sh_case_full)
+
+        if np.any(sh_rim):
+            c_rim = np.array(ROAD_SHALLOW_RIM_RGB, dtype=np.float32)
+            out[sh_rim] = out[sh_rim] * 0.45 + c_rim * 0.55
+        if np.any(sh_case):
+            c_case = np.array(ROAD_SHALLOW_CASE_RGB, dtype=np.float32)
+            out[sh_case] = out[sh_case] * 0.08 + c_case * 0.92
+        out[sh_core] = np.array(ROAD_SHALLOW_CORE_RGB, dtype=np.float32)
+
+    # 2. Hazardous / Likely Impassable (>= 1.5 ft): High-Contrast Red / Coral Glow (drawn on top)
+    if np.any(hazard_mask):
+        hz_core = _dilate_disk(hazard_mask, core_r)
+        hz_rim_full = _dilate_disk(hazard_mask, core_r + 1)
+        hz_glow1_full = _dilate_disk(hazard_mask, core_r + 2)
+        hz_glow2_full = _dilate_disk(hazard_mask, core_r + 4)
+
+        hz_rim = hz_rim_full & (~hz_core)
+        hz_glow1 = hz_glow1_full & (~hz_rim_full)
+        hz_glow2 = hz_glow2_full & (~hz_glow1_full)
+
+        if np.any(hz_glow2):
+            c_g2 = np.array(ROAD_HAZARD_GLOW2_RGB, dtype=np.float32)
+            out[hz_glow2] = out[hz_glow2] * 0.68 + c_g2 * 0.32
+        if np.any(hz_glow1):
+            c_g1 = np.array(ROAD_HAZARD_GLOW1_RGB, dtype=np.float32)
+            out[hz_glow1] = out[hz_glow1] * 0.38 + c_g1 * 0.62
+        if np.any(hz_rim):
+            c_hr = np.array(ROAD_HAZARD_RIM_RGB, dtype=np.float32)
+            out[hz_rim] = out[hz_rim] * 0.06 + c_hr * 0.94
+        out[hz_core] = np.array(ROAD_HAZARD_CORE_RGB, dtype=np.float32)
+
+    return out
+
+
 def burn_nfhl_flood_zones(
     basemap_rgb: Image.Image,
     nfhl_gpkg: Path,
@@ -403,8 +880,6 @@ def burn_nfhl_flood_zones(
     Composite FEMA NFHL `500_year` (0.2% orange) and `100_year` (1% cyan) polygons
     as a semi-transparent static layer directly onto the basemap underneath the
     dynamic time-series flood depths.
-
-    Returns `(composited_basemap_rgb, {"100_year": bool, "500_year": bool})`.
     """
     import geopandas as gpd
 
@@ -425,7 +900,6 @@ def burn_nfhl_flood_zones(
     w, h = basemap_rgb.size
     zone_masks: Dict[str, np.ndarray] = {}
 
-    # Check both expected layers and warn cleanly when absent
     for target_key in ("500_year", "100_year"):
         actual_layer = avail_map.get(target_key.lower())
         if actual_layer is None:
@@ -486,7 +960,6 @@ def burn_nfhl_flood_zones(
     mask_100 = zone_masks.get("100_year")
     mask_500 = zone_masks.get("500_year")
 
-    # Give 100_year priority where polygons overlap so cyan and orange do not mix into brown
     if mask_500 is not None:
         only_500 = mask_500 & (~mask_100) if mask_100 is not None else mask_500
         if np.any(only_500):
@@ -561,10 +1034,10 @@ def load_rem_zarr_viewport_window(
     col_a, row_a = inv_tf * (vp_xmin, vp_ymax)
     col_b, row_b = inv_tf * (vp_xmax, vp_ymin)
 
-    c0 = max(0, int(math.floor(min(col_a, col_b))) - 2)
-    c1 = min(width, int(math.ceil(max(col_a, col_b))) + 2)
-    r0 = max(0, int(math.floor(min(row_a, row_b))) - 2)
-    r1 = min(height, int(math.ceil(max(row_a, row_b))) + 2)
+    c0 = max(0, int(math.floor(min(col_a, col_b))) - 4)
+    c1 = min(width, int(math.ceil(max(col_a, col_b))) + 4)
+    r0 = max(0, int(math.floor(min(row_a, row_b))) - 4)
+    r1 = min(height, int(math.ceil(max(row_a, row_b))) + 4)
 
     win_transform = zarr_transform * Affine.translation(c0, r0)
     pixel_area_m2 = abs(zarr_transform.a * zarr_transform.e)
@@ -648,9 +1121,7 @@ def parse_product_badge(product_str: str) -> Tuple[str, str, str]:
 def load_window_forecast_timeseries(
     parquet_path: Path, lut_fids: np.ndarray, window_local_fidxs: np.ndarray
 ) -> Tuple[List[dict], np.ndarray]:
-    """
-    Read ONLY `feature_id`s driving catchments inside the viewport window via PyArrow pushdown.
-    """
+    """Read ONLY `feature_id`s driving catchments inside the viewport window via PyArrow pushdown."""
     window_fids = [int(lut_fids[i]) for i in window_local_fidxs if i > 0]
     read_cols = ["feature_id", "Valid_Time", "Streamflow_cms", "Product", "Cycle"]
 
@@ -745,10 +1216,7 @@ def precompute_window_stage_timeseries(
     src_discharge_cms: np.ndarray,
     uniform_stage_grid: bool,
 ) -> np.ndarray:
-    """
-    Vectorized rating-curve interpolation for ONLY catchments visible inside the
-    viewport window across all timesteps simultaneously.
-    """
+    """Vectorized rating-curve interpolation across all timesteps for catchments visible in view."""
     n_steps = feature_q_matrix.shape[0]
     n_hydroids = len(hydroid_to_fidx)
     stage_matrix = np.full((n_steps, n_hydroids), STAGE_DRY_SENTINEL, dtype=np.float32)
@@ -819,8 +1287,13 @@ def draw_frame_hud_and_colorbar(
     theme: str,
     nfhl_present: Optional[Dict[str, bool]] = None,
     nfhl_opacity: float = 0.22,
+    roads_active: bool = False,
+    road_shallow_m: float = 0.0,
+    road_hazard_m: float = 0.0,
+    road_shallow_ft: float = 0.5,
+    road_hazard_ft: float = 1.5,
 ) -> Image.Image:
-    """Draw timestamp, AnA/Forecast badge, wet area + peak depth, scale bar, and depth/NFHL legend."""
+    """Draw timestamp, AnA/Forecast badge, wet area, max depth, impacted roads, scale bar, and legend."""
     img = frame_rgb.convert("RGBA")
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
@@ -833,7 +1306,7 @@ def draw_frame_hud_and_colorbar(
     f_sup = _load_font(11, bold=False)
 
     is_dark = theme == "dark"
-    panel_fill = (18, 22, 28, 224) if is_dark else (255, 255, 255, 234)
+    panel_fill = (18, 22, 28, 226) if is_dark else (255, 255, 255, 236)
     panel_border = (70, 80, 96, 255) if is_dark else (195, 204, 214, 255)
     text_main = (245, 247, 250, 255) if is_dark else (20, 26, 34, 255)
     text_muted = (172, 182, 196, 255) if is_dark else (90, 102, 118, 255)
@@ -851,12 +1324,34 @@ def draw_frame_hud_and_colorbar(
     depth_str = f"   |   Max Depth: {max_depth_disp:,.2f} {unit_abbr}"
     cycle_str = f"Cycle: {meta['cycle']}   [{step_idx + 1}/{total_steps}]"
 
+    road_line_str = ""
+    if roads_active:
+        sh_lbl = f"{road_shallow_ft:g}-{road_hazard_ft:g} ft"
+        hz_lbl = f">={road_hazard_ft:g} ft"
+        if units == "feet":
+            tot_mi = (road_shallow_m + road_hazard_m) * M_TO_MI
+            sh_mi = road_shallow_m * M_TO_MI
+            hz_mi = road_hazard_m * M_TO_MI
+            road_line_str = (
+                f"Impacted Roads: {tot_mi:,.2f} mi   "
+                f"({sh_lbl}: {sh_mi:,.2f} mi  |  {hz_lbl}: {hz_mi:,.2f} mi)"
+            )
+        else:
+            tot_km = (road_shallow_m + road_hazard_m) * 1e-3
+            sh_km = road_shallow_m * 1e-3
+            hz_km = road_hazard_m * 1e-3
+            road_line_str = (
+                f"Impacted Roads: {tot_km:,.2f} km   "
+                f"({sh_lbl}: {sh_km:,.2f} km  |  {hz_lbl}: {hz_km:,.2f} km)"
+            )
+
     title_b = draw.textbbox((0, 0), title_text, font=f_title)
     tb = draw.textbbox((0, 0), badge_text, font=f_badge)
     area_b = draw.textbbox((0, 0), area_str, font=f_sub)
     sup_b = draw.textbbox((0, 0), "2", font=f_sup)
     depth_b = draw.textbbox((0, 0), depth_str, font=f_sub)
     cycle_b = draw.textbbox((0, 0), cycle_str, font=f_tiny)
+    road_w = (draw.textbbox((0, 0), road_line_str, font=f_tiny)[2]) if roads_active else 0
 
     bw = (tb[2] - tb[0]) + 20
     bh = 28
@@ -865,8 +1360,8 @@ def draw_frame_hud_and_colorbar(
     line3_w = (cycle_b[2] - cycle_b[0]) + 140
 
     pad = 14
-    card_w = min(w - 2 * pad, max(520, max(line1_w, line2_w, line3_w) + 28))
-    card_h = 112
+    card_w = min(w - 2 * pad, max(520, max(line1_w, line2_w, line3_w, road_w) + 28))
+    card_h = 136 if roads_active else 112
     x0, y0 = pad, pad
     x1, y1 = x0 + card_w, y0 + card_h
 
@@ -887,13 +1382,18 @@ def draw_frame_hud_and_colorbar(
     sup_end_x = draw.textbbox((area_end_x + 1, ay0), "2", font=f_sup)[2]
     draw.text((sup_end_x, ay0), depth_str, fill=text_main, font=f_sub)
 
-    # Line 3: Cycle + Timeline Progress Bar
-    cx0, cy0 = x0 + 14, y0 + 82
-    draw.text((cx0, cy0), cycle_str, fill=text_muted, font=f_tiny)
-    cycle_end_x = draw.textbbox((cx0, cy0), cycle_str, font=f_tiny)[2]
+    # Optional Line 3: Live Impacted Road Mileage / Kilometers
+    if roads_active:
+        draw.text((x0 + 14, y0 + 80), road_line_str, fill=text_main, font=f_tiny)
+
+    # Final HUD Line: Cycle + Timeline Progress Bar
+    cy_row = y0 + 106 if roads_active else y0 + 82
+    cx0 = x0 + 14
+    draw.text((cx0, cy_row), cycle_str, fill=text_muted, font=f_tiny)
+    cycle_end_x = draw.textbbox((cx0, cy_row), cycle_str, font=f_tiny)[2]
 
     bar_x0, bar_x1 = cycle_end_x + 16, x1 - 14
-    bar_y0, bar_y1 = y0 + 87, y0 + 96
+    bar_y0, bar_y1 = cy_row + 5, cy_row + 14
     if bar_x1 > bar_x0 + 30:
         track_col = (55, 65, 81, 255) if is_dark else (220, 226, 234, 255)
         draw.rounded_rectangle([bar_x0, bar_y0, bar_x1, bar_y1], radius=3, fill=track_col)
@@ -920,15 +1420,16 @@ def draw_frame_hud_and_colorbar(
     draw.line([(sx0 + 11 + bar_px, line_y - 4), (sx0 + 11 + bar_px, line_y)], fill=text_main, width=2)
     draw.text((sx0 + 12, sy0 + 3), scale_label, fill=text_main, font=f_tiny)
 
-    # Bottom-right Continuous Flood Depth Colorbar (+ Optional FEMA NFHL Swatches)
+    # Bottom-right Continuous Flood Depth Colorbar (+ Optional Road Tiers & FEMA NFHL Swatches)
     has_100 = bool(nfhl_present and nfhl_present.get("100_year"))
     has_500 = bool(nfhl_present and nfhl_present.get("500_year"))
     show_nfhl_row = has_100 or has_500
 
-    cb_bar_w = min(240, max(170, w // 6))
+    cb_bar_w = min(310 if roads_active else 240, max(260 if roads_active else 170, w // 5))
     cb_bar_h = 12
+    extra_rows_h = (23 if roads_active else 0) + (23 if show_nfhl_row else 0)
     cb_card_w = cb_bar_w + 28
-    cb_card_h = 80 if show_nfhl_row else 56
+    cb_card_h = 56 + extra_rows_h
     cb_x1, cb_y1 = w - pad, h - pad
     cb_x0, cb_y0 = cb_x1 - cb_card_w, cb_y1 - cb_card_h
 
@@ -961,32 +1462,60 @@ def draw_frame_hud_and_colorbar(
         max_w = max_b[2] - max_b[0]
         draw.text((gx0 + cb_bar_w - max_w, gy0 + cb_bar_h + 2), lbl_max, fill=text_muted, font=f_tiny)
 
+        row_y = cb_y0 + 56
+
+        if roads_active:
+            rx = gx0
+            mid_ly = row_y + 8
+            dry_col = (150, 158, 170, 255) if not is_dark else (105, 115, 130, 255)
+
+            # Dry swatch (<0.5 ft)
+            draw.line([(rx, mid_ly), (rx + 14, mid_ly)], fill=dry_col, width=3)
+            lbl_dry = f"<{road_shallow_ft:g}ft"
+            draw.text((rx + 18, row_y), lbl_dry, fill=text_muted, font=f_tiny)
+            rx = draw.textbbox((rx + 18, row_y), lbl_dry, font=f_tiny)[2] + 12
+
+            # Shallow cased amber/yellow swatch (0.5 - 1.5 ft)
+            draw.line([(rx, mid_ly), (rx + 16, mid_ly)], fill=(*ROAD_SHALLOW_CASE_RGB, 255), width=5)
+            draw.line([(rx, mid_ly), (rx + 16, mid_ly)], fill=(*ROAD_SHALLOW_CORE_RGB, 255), width=2)
+            lbl_sh = f"{road_shallow_ft:g}-{road_hazard_ft:g}ft"
+            draw.text((rx + 20, row_y), lbl_sh, fill=text_muted, font=f_tiny)
+            rx = draw.textbbox((rx + 20, row_y), lbl_sh, font=f_tiny)[2] + 12
+
+            # Hazardous coral-glow red swatch (>=1.5 ft)
+            draw.line([(rx, mid_ly), (rx + 16, mid_ly)], fill=(*ROAD_HAZARD_GLOW1_RGB, 165), width=7)
+            draw.line([(rx, mid_ly), (rx + 16, mid_ly)], fill=(*ROAD_HAZARD_RIM_RGB, 255), width=4)
+            draw.line([(rx, mid_ly), (rx + 16, mid_ly)], fill=(*ROAD_HAZARD_CORE_RGB, 255), width=2)
+            lbl_hz = f">={road_hazard_ft:g}ft"
+            draw.text((rx + 20, row_y), lbl_hz, fill=text_muted, font=f_tiny)
+
+            row_y += 23
+
         if show_nfhl_row:
-            ny = cb_y0 + 57
             nx = gx0
             sw_alpha = int(round(np.clip(nfhl_opacity * 2.0, 0.25, 0.70) * 255))
             ed_alpha = int(round(min(0.90, nfhl_opacity * 2.5 + 0.20) * 255))
 
             if has_100:
                 draw.rectangle(
-                    [nx, ny + 2, nx + 13, ny + 13],
+                    [nx, row_y + 2, nx + 13, row_y + 13],
                     fill=(*FEMA_100YR_RGB, sw_alpha),
                     outline=(*FEMA_100YR_RGB, ed_alpha),
                     width=1,
                 )
                 lbl_100 = "NFHL 100-yr"
-                draw.text((nx + 17, ny), lbl_100, fill=text_muted, font=f_tiny)
-                nx = draw.textbbox((nx + 17, ny), lbl_100, font=f_tiny)[2] + 12
+                draw.text((nx + 17, row_y), lbl_100, fill=text_muted, font=f_tiny)
+                nx = draw.textbbox((nx + 17, row_y), lbl_100, font=f_tiny)[2] + 12
 
             if has_500:
                 draw.rectangle(
-                    [nx, ny + 2, nx + 13, ny + 13],
+                    [nx, row_y + 2, nx + 13, row_y + 13],
                     fill=(*FEMA_500YR_RGB, sw_alpha),
                     outline=(*FEMA_500YR_RGB, ed_alpha),
                     width=1,
                 )
                 draw.text(
-                    (nx + 17, ny), "NFHL 500-yr" if not has_100 else "500-yr", fill=text_muted, font=f_tiny
+                    (nx + 17, row_y), "NFHL 500-yr" if not has_100 else "500-yr", fill=text_muted, font=f_tiny
                 )
 
     return Image.alpha_composite(img, overlay).convert("RGB")
@@ -1001,11 +1530,11 @@ def build_shared_gif_palette(
 ) -> Image.Image:
     """
     Build a shared 256-color GIF palette seeded with the peak frame, HUD swatches,
-    FEMA NFHL tints, pure colorbar stops, and basemap-blended depth ramp shades so
-    smooth depth gradients and subtle NFHL zones do not band after quantization.
+    vivid road-warning blocks (yellow, amber, crimson, coral glow), FEMA NFHL tints,
+    and basemap-blended depth ramp shades so colors stay sharp after quantization.
     """
     w, h = sample_frame.size
-    extra_h = 24
+    extra_h = 60
     canvas = Image.new("RGB", (w, h + extra_h), (255, 255, 255))
     canvas.paste(sample_frame, (0, 0))
 
@@ -1019,7 +1548,6 @@ def build_shared_gif_palette(
     canvas.paste(Image.fromarray(band_pure, mode="RGB"), (0, h))
     canvas.paste(Image.fromarray(band_blend, mode="RGB"), (0, h + 12))
 
-    # Seed HUD colors and basemap-blended FEMA 100-yr / 500-yr swatches
     a_fill = float(np.clip(nfhl_opacity, 0.05, 0.85))
     nfhl_100_blend = tuple(
         np.clip(bg_med * (1.0 - a_fill) + np.array(FEMA_100YR_RGB) * a_fill, 0, 255).astype(int)
@@ -1027,9 +1555,20 @@ def build_shared_gif_palette(
     nfhl_500_blend = tuple(
         np.clip(bg_med * (1.0 - a_fill) + np.array(FEMA_500YR_RGB) * a_fill, 0, 255).astype(int)
     )
+    mid_water = cmap_lut[128]
+    coral_over_water = tuple(
+        np.clip(mid_water * 0.45 + np.array(ROAD_HAZARD_GLOW1_RGB) * 0.55, 0, 255).astype(int)
+    )
 
-    draw = ImageDraw.Draw(canvas)
+    # Large 36px-tall swatch blocks ensure MEDIANCUT dedicates exact palette slots to road warning colors
     swatches = [
+        ROAD_SHALLOW_CORE_RGB,
+        ROAD_SHALLOW_CASE_RGB,
+        ROAD_SHALLOW_RIM_RGB,
+        ROAD_HAZARD_CORE_RGB,
+        ROAD_HAZARD_RIM_RGB,
+        ROAD_HAZARD_GLOW1_RGB,
+        coral_over_water,
         (14, 116, 144),
         (29, 78, 216),
         (255, 255, 255),
@@ -1040,8 +1579,12 @@ def build_shared_gif_palette(
         nfhl_100_blend,
         nfhl_500_blend,
     ]
+    draw = ImageDraw.Draw(canvas)
+    block_w = max(16, w // len(swatches))
     for i, col in enumerate(swatches):
-        draw.rectangle([i * 8, h, i * 8 + 7, h + 7], fill=col)
+        x0 = i * block_w
+        x1 = w - 1 if i == len(swatches) - 1 else min(w - 1, (i + 1) * block_w - 1)
+        draw.rectangle([x0, h + 24, x1, h + extra_h - 1], fill=col)
 
     return canvas.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
 
@@ -1069,7 +1612,12 @@ def generate_depth_gif(
     units: str = "meters",
     vmax_user: Optional[float] = None,
     colormap_name: str = "water",
-    roads_gpkg: Optional[Path] = None,
+    roads_parquet: Optional[Path] = None,
+    roads_layer: Optional[str] = None,
+    road_shallow_ft: float = 0.5,
+    road_hazard_ft: float = 1.5,
+    road_min_impact_m: float = 15.0,
+    road_min_pixel_chord_m: float = 4.0,
     nfhl_gpkg: Optional[Path] = None,
     nfhl_opacity: float = 0.22,
     workers: int = 4,
@@ -1093,21 +1641,6 @@ def generate_depth_gif(
         carto_key=carto_key,
         workers=workers,
     )
-    if roads_gpkg is not None:
-        basemap_rgb = burn_local_roads_gpkg(basemap_rgb, roads_gpkg, bounds_3857, dst_transform, theme)
-
-    # Composite static FEMA NFHL 500-yr / 100-yr polygons onto the basemap underneath dynamic flood pixels
-    nfhl_present = {"100_year": False, "500_year": False}
-    if nfhl_gpkg is not None:
-        basemap_rgb, nfhl_present = burn_nfhl_flood_zones(
-            basemap_rgb=basemap_rgb,
-            nfhl_gpkg=nfhl_gpkg,
-            bounds_3857=bounds_3857,
-            dst_transform=dst_transform,
-            fill_opacity=nfhl_opacity,
-        )
-
-    basemap_np = np.array(basemap_rgb, dtype=np.float32)
 
     (
         rem_m_win,
@@ -1121,6 +1654,35 @@ def generate_depth_gif(
         zarr_crs,
         pixel_area_m2,
     ) = load_rem_zarr_viewport_window(zarr_path, bounds_3857)
+
+    # Burn dry muted-grey roads onto basemap and build anti-sliver native Zarr road sampler
+    road_sampler: Optional[RoadImpactSampler] = None
+    if roads_parquet is not None:
+        basemap_rgb, road_sampler = prepare_roads_basemap_and_sampler(
+            basemap_rgb=basemap_rgb,
+            roads_parquet=roads_parquet,
+            bounds_3857=bounds_3857,
+            dst_transform=dst_transform,
+            win_transform=win_transform,
+            zarr_crs=zarr_crs,
+            win_shape=(rem_m_win.shape[1], rem_m_win.shape[2]),
+            ground_res_m=ground_res_m,
+            theme=theme,
+            min_pixel_chord_m=road_min_pixel_chord_m,
+        )
+
+    # Composite static FEMA NFHL 500-yr / 100-yr polygons onto basemap underneath dynamic flood pixels
+    nfhl_present = {"100_year": False, "500_year": False}
+    if nfhl_gpkg is not None:
+        basemap_rgb, nfhl_present = burn_nfhl_flood_zones(
+            basemap_rgb=basemap_rgb,
+            nfhl_gpkg=nfhl_gpkg,
+            bounds_3857=bounds_3857,
+            dst_transform=dst_transform,
+            fill_opacity=nfhl_opacity,
+        )
+
+    basemap_np = np.array(basemap_rgb, dtype=np.float32)
 
     window_hidxs = np.unique(hidx_win[hidx_win > 0])
     window_local_fidxs = (
@@ -1152,15 +1714,21 @@ def generate_depth_gif(
     min_d_f32 = np.float32(min_depth_m)
     cmap_lut = build_colormap_lut(colormap_name, n=256)
 
-    # Pass 1: Evaluate & warp depth fields (with unchanged-stage caching) so vmax can auto-scale cleanly
+    # Pass 1: Evaluate & warp depth fields + native road impacts (cached across identical stage steps)
     has_active_floodplain = window_hidxs.size > 0
     prev_local_stages: Optional[np.ndarray] = None
     cached_alpha = np.zeros((height_px, width_px), dtype=np.float32)
     cached_depth_disp = np.zeros((height_px, width_px), dtype=np.float32)
     cached_area_km2 = 0.0
     cached_max_disp = 0.0
+    cached_sh_mask = np.zeros((height_px, width_px), dtype=bool)
+    cached_hz_mask = np.zeros((height_px, width_px), dtype=bool)
+    cached_sh_m = 0.0
+    cached_hz_m = 0.0
 
-    warped_frames_data: List[Tuple[np.ndarray, np.ndarray, float, float]] = []
+    warped_frames_data: List[
+        Tuple[np.ndarray, np.ndarray, float, float, np.ndarray, np.ndarray, float, float]
+    ] = []
     global_peak_depth_disp = 0.0
     peak_frame_idx = 0
     peak_area = -1.0
@@ -1219,10 +1787,27 @@ def generate_depth_gif(
                     cached_depth_disp[valid_cov] = (
                         warped_num[valid_cov] / cached_alpha[valid_cov]
                     ) * unit_scale
+
+                    if road_sampler is not None:
+                        (cached_sh_mask, cached_hz_mask, cached_sh_m, cached_hz_m) = (
+                            evaluate_frame_road_impacts(
+                                sampler=road_sampler,
+                                native_max_depth_m=depth_pos_m,
+                                vp_shape=(height_px, width_px),
+                                ground_res_m=ground_res_m,
+                                shallow_thresh_ft=road_shallow_ft,
+                                hazard_thresh_ft=road_hazard_ft,
+                                min_impact_m=road_min_impact_m,
+                            )
+                        )
                 else:
                     cached_alpha = np.zeros((height_px, width_px), dtype=np.float32)
                     cached_depth_disp = np.zeros((height_px, width_px), dtype=np.float32)
                     cached_max_disp = 0.0
+                    cached_sh_mask = np.zeros((height_px, width_px), dtype=bool)
+                    cached_hz_mask = np.zeros((height_px, width_px), dtype=bool)
+                    cached_sh_m = 0.0
+                    cached_hz_m = 0.0
 
                 prev_local_stages = cur_local_stages.copy()
 
@@ -1232,7 +1817,18 @@ def generate_depth_gif(
             peak_area = cached_area_km2
             peak_frame_idx = step_i
 
-        warped_frames_data.append((cached_alpha, cached_depth_disp, cached_area_km2, cached_max_disp))
+        warped_frames_data.append(
+            (
+                cached_alpha,
+                cached_depth_disp,
+                cached_area_km2,
+                cached_max_disp,
+                cached_sh_mask,
+                cached_hz_mask,
+                cached_sh_m,
+                cached_hz_m,
+            )
+        )
 
     vmax_disp = (
         float(vmax_user)
@@ -1245,17 +1841,20 @@ def generate_depth_gif(
         f"Colorbar scale: 0 - {vmax_disp:.1f}+ {unit_abbr}"
     )
 
-    # Pass 2: Composite depth colormap over basemap (+ NFHL underlay) and draw HUD + Colorbar
+    # Pass 2: Composite depth colormap, dynamic cased/glowing road impacts, HUD, and legend
     edge_rgb = (
         np.array([12.0, 58.0, 148.0], dtype=np.float32)
         if theme == "light"
         else np.array([186.0, 230.0, 253.0], dtype=np.float32)
     )
     inv_vmax = 255.0 / max(vmax_disp, 1e-4)
+    roads_active = road_sampler is not None
     rgb_frames: List[Image.Image] = []
 
     for step_i, meta in enumerate(steps_meta):
-        alpha_grid, depth_disp_grid, area_km2, max_d_disp = warped_frames_data[step_i]
+        (alpha_grid, depth_disp_grid, area_km2, max_d_disp, sh_mask, hz_mask, sh_m, hz_m) = (
+            warped_frames_data[step_i]
+        )
 
         if area_km2 > 0.0:
             norm_idx = np.clip(depth_disp_grid * inv_vmax, 0.0, 255.0).astype(np.int32)
@@ -1267,6 +1866,11 @@ def generate_depth_gif(
             rim = (alpha_grid > 0.12) & (alpha_grid < 0.72)
             if np.any(rim):
                 blended[rim] = blended[rim] * 0.62 + edge_rgb * 0.38
+
+            if roads_active and (sh_m > 0.0 or hz_m > 0.0):
+                blended = composite_road_impacts_onto_frame(
+                    blended_rgb_f32=blended, shallow_mask=sh_mask, hazard_mask=hz_mask, zoom=zoom
+                )
 
             frame_img = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8), mode="RGB")
         else:
@@ -1286,6 +1890,11 @@ def generate_depth_gif(
             theme=theme,
             nfhl_present=nfhl_present,
             nfhl_opacity=nfhl_opacity,
+            roads_active=roads_active,
+            road_shallow_m=sh_m,
+            road_hazard_m=hz_m,
+            road_shallow_ft=road_shallow_ft,
+            road_hazard_ft=road_hazard_ft,
         )
         rgb_frames.append(annotated)
 
@@ -1410,10 +2019,34 @@ def parse_args() -> argparse.Namespace:
         help="Flood depth overlay opacity 0.0-1.0 so roads and NFHL zones remain visible underneath (default: 0.76)",
     )
     parser.add_argument(
-        "--roads-gpkg",
+        "--roads-parquet",
         type=Path,
         default=None,
-        help="Optional local OSM roads GeoPackage to burn onto the basemap",
+        help="Optional HUC8 OSM roads GeoParquet/Parquet file for dry roads (<0.5 ft) and flood impact highlights",
+    )
+    parser.add_argument(
+        "--road-shallow-ft",
+        type=float,
+        default=0.5,
+        help="Minimum roadway depth in feet for shallow amber/yellow casing highlight (default: 0.5)",
+    )
+    parser.add_argument(
+        "--road-hazard-ft",
+        type=float,
+        default=1.5,
+        help="Minimum roadway depth in feet for hazardous red/coral glow highlight (default: 1.5)",
+    )
+    parser.add_argument(
+        "--road-min-impact-m",
+        type=float,
+        default=15.0,
+        help="Minimum contiguous flooded road stretch in meters required to highlight (suppresses micro-slivers; default: 15.0)",
+    )
+    parser.add_argument(
+        "--road-min-pixel-chord-m",
+        type=float,
+        default=4.0,
+        help="Minimum road chord length in meters inside an isolated 10m HAND pixel to reject corner-grazing slivers (default: 4.0)",
     )
     parser.add_argument(
         "--nfhl-gpkg",
@@ -1424,8 +2057,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--nfhl-opacity",
         type=float,
-        default=0.12,
-        help="Fill opacity 0.02-0.85 for the semi-transparent FEMA NFHL flood hazard underlay (default: 0.12)",
+        default=0.22,
+        help="Fill opacity 0.02-0.85 for the semi-transparent FEMA NFHL flood hazard underlay (default: 0.22)",
     )
     parser.add_argument(
         "-w", "--workers", type=int, default=4, help="Threads for basemap tile fetch (default: 4)"
@@ -1456,7 +2089,11 @@ if __name__ == "__main__":
             units=args.units,
             vmax_user=args.vmax,
             colormap_name=args.colormap,
-            roads_gpkg=args.roads_gpkg,
+            roads_parquet=args.roads_parquet,
+            road_shallow_ft=args.road_shallow_ft,
+            road_hazard_ft=args.road_hazard_ft,
+            road_min_impact_m=args.road_min_impact_m,
+            road_min_pixel_chord_m=args.road_min_pixel_chord_m,
             nfhl_gpkg=args.nfhl_gpkg,
             nfhl_opacity=args.nfhl_opacity,
             workers=args.workers,
