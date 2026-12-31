@@ -27,9 +27,9 @@ SLOPE_MIN = 9.999e-7
 SLOPE_MAX = 0.5
 
 # Debugging settings
-pd.set_option("display.max_rows", None)
-pd.set_option("display.max_columns", None)
-pd.set_option("display.width", 200)
+# pd.set_option("display.max_rows", None)
+# pd.set_option("display.max_columns", None)
+# pd.set_option("display.width", 200)
 
 
 def add_crosswalk(

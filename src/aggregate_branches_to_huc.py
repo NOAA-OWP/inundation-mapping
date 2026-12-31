@@ -174,6 +174,12 @@ class HucDirectory(object):
         self.building_fimpact_dfs = []
 
     def _is_branch_valid(self, branch_path, branch):
+
+        # TODO: Dec 2026:
+        # Consider updating this or updateing the similar shared_functions which now works with the
+        # "successful.txt" to help validate if a branch is valid. It has now been discovered
+        # that existance of a hydrotable alone is not sufficent.
+
         # Returns true if valid, false if not
         # Not all branches complete succesfuly for various reasons.
         # One of the final files created is the hydrotable.
@@ -403,7 +409,7 @@ class HucDirectory(object):
             - At the end, we fundamentallly have every hydrotable, crosswalk, bridge, etc for the entire huc
               which is a lot of memory.
         New way:
-            - For each type, iterate each branch, loading each df into a master df, then pd.contact the
+            - For each type, iterate each branch, loading each df as a list of dataframes, then pd.contact the
               list of df's, save off the file, release the memory and continue.
               ie) fully process usgs_rating_curves, crosswalk and ras2fim one at a time.
             - BUT.. With bridges, roads and buildings all need to use the branch hydrotable to calc its

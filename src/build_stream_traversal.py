@@ -19,6 +19,22 @@ Required Arguments:
         hydro_id       = name of ID column (string)
 '''
 
+# def trace():
+#     import inspect
+#     import traceback
+
+#     tb = sys.exc_info()[2]
+#     tbinfo = traceback.format_tb(tb)[0]
+#     line = tbinfo.split(", ")[1]
+#     filename = inspect.getfile(inspect.currentframe())
+#     # Get Python syntax error
+#     synerror = traceback.format_exc().splitlines()[-1]
+#     return line, filename, synerror
+
+
+# from_node = "From_Node"
+# to_node = "To_Node"
+# next_down_id = "NextDownID"
 
 class build_stream_traversal_columns(object):
     '''Tool class for updating the next down IDs of stream features.'''
