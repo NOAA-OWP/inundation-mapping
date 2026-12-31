@@ -17,15 +17,6 @@ import pandas as pd
 NO_BATHY = 'No bathymetry data available'
 
 
-#################################
-# TODO: July 4, 2026:  In the event of an exception, the log file will not exist
-# and its details as well.
-# This needs a try/except with printing to log and at least a one liner
-# saying including the word "exception or error", which can be picked up automatically
-# by the rollup to fim_process_huc.sh or process_rerun_calibration_huc.sh
-################################
-
-
 # -------------------------------------------------------
 # Function to use RFC Bathymetry where available over eHydro Data
 def ohrfc_bathy_precedence(group):
@@ -127,19 +118,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
                 .apply(ohrfc_bathy_precedence, include_groups=False)
                 .reset_index(drop=True)
             )
-
-            # reconciled_bathy_data = bathy_data.groupby('feature_id')[
-            #     ['missing_xs_area_m2', 'missing_wet_perimeter_m']
-            # ].mean()
-            # reconciled_bathy_data['Bathymetry_source'] = bathy_data.groupby('feature_id')[
-            #     'Bathymetry_source'
-            # ].first()
             src_df = src_df.merge(reconciled_bathy_data, on='feature_id', how='left', validate='many_to_one')
-
-        # # Exit if there are no recalculations to be made
-        # if ~src_df['Bathymetry_source'].any(axis=None):
-        #     log_text += '    No matching feature_ids in this branch\n'
-        #     continue
 
         src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0)
         src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0)
@@ -220,11 +199,6 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
     ml_bathy_data_df = ml_bathy_data[
         ['hf_id', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter']
     ]
-    # ml_bathy_data_df = ml_bathy_data[
-    #     ['COMID', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter']
-    # ] # 'owp_inchan_channel_volume', 'owp_inchan_channel_bed_area', 'owp_y_inchan'
-
-    # fim_huc_dir = join(fim_dir, huc)
 
     path_nwm_streams = join(huc_dir, "nwm_subset_streams.gpkg")
     nwm_stream = gpd.read_file(path_nwm_streams)
@@ -329,19 +303,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
             src_df.to_csv(src, index=False)
 
         else:
-            # src_df = src_df.merge(aib_df, on='feature_id', how='left', validate='many_to_one')
-            # # checked
 
-            # src_df.loc[src_df["Bathymetry_source_x"].isna(), ["missing_xs_area_m2_x"]] = src_df[
-            #     "missing_xs_area_m2_y"
-            # ]
-            # src_df.loc[src_df["Bathymetry_source_x"].isna(), ["missing_wet_perimeter_m_x"]] = src_df[
-            #     "missing_wet_perimeter_m_y"
-            # ]
-            # src_df.loc[src_df["Bathymetry_source_x"].isna(), ["Bathymetry_source_x"]] = src_df[
-            #     "Bathymetry_source_y"
-            # ]
-            # checked
             src_df = src_df.merge(aib_df, on='feature_id', how='left', validate='many_to_one')
 
             mask = src_df["Bathymetry_source_x"].isna() | (src_df["Bathymetry_source_x"] == NO_BATHY)
