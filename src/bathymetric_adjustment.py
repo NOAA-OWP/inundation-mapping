@@ -77,10 +77,13 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
     # Get src_full from each branch
     src_all_branches = []
+    bathy_columns = {'missing_xs_area_m2', 'missing_wet_perimeter_m', 'Discharge (m3s-1)_bathymetryAdjusted'}
     branches = os.listdir(join(huc_dir, 'branches'))
     for branch in branches:
         src_full = join(huc_dir, 'branches', str(branch), f'src_full_crosswalked_{branch}.csv')
         if os.path.isfile(src_full):
+            if bathy_columns.intersection(pd.read_csv(src_full, nrows=0).columns):
+                raise ValueError(f'Bathymetry columns found in {src_full}. Reset SRCs before rerunning.')
             src_all_branches.append(src_full)
 
     # Update src parameters with bathymetric data
@@ -389,7 +392,7 @@ def apply_src_adjustment_for_bathymetry(
     """
     Function for applying both eHydro & AI-based bathymetry adjustment to synthetic rating curves.
 
-    Note: Any failure in here will be logged when it can be but will not abort the Multi-Proc
+    Processing errors are logged and re-raised for the caller.
 
         Parameters
         ----------
@@ -423,15 +426,16 @@ def apply_src_adjustment_for_bathymetry(
         print(err_msg)
         print(f"Details: {traceback.format_exc()}")
 
-        # re raise ex ? # TODO: Do we want to stop processing the huc if we get an error here?
-        # If yes, we need to raise ex, make sure to write your log_text if you need to.
+        with open(log_file_path, "a") as log_file:
+            log_file.write(log_text + '\n')
+        raise
 
     try:
         with open(log_file_path, "a") as log_file:
             log_file.write(log_text + '\n')
     except Exception:
         print(f"Error trying to write to the log file of {log_file_path}")
-        # ok.. don't need to re-raise this.
+        raise
 
     if ai_toggle == 1:
         try:
@@ -459,8 +463,9 @@ def apply_src_adjustment_for_bathymetry(
             print(err_msg)
             print(traceback.format_exc())
 
-            # re raise ex  ? # TODO: Do we want to stop processing the huc if we get an error here?
-            # If yes, we need to raise ex, make sure to write your log_text if you need to.
+            with open(log_file_path, "a") as log_file:
+                log_file.write(log_text + '\n')
+            raise
 
     with open(log_file_path, "a") as log_file:
         log_file.write(log_text + '\n')
