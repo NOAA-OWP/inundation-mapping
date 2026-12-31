@@ -3,8 +3,8 @@ import argparse
 # import glob
 import os
 import re
-import shutil
-import sys
+# import shutil
+# import sys
 
 import geopandas as gpd
 import numpy as np
@@ -20,9 +20,9 @@ from utils.io import write_geodataframe
 
 
 # Debugging
-pd.set_option("display.max_rows", None)
-pd.set_option("display.max_columns", None)
-pd.set_option("display.width", 200)
+# pd.set_option("display.max_rows", None)
+# pd.set_option("display.max_columns", None)
+# pd.set_option("display.width", 200)
 
 threatened_percent = 0.75
 
@@ -46,12 +46,6 @@ def process_non_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, non_lidar
         all_touched=True,
         engine="fiona",
     )
-
-    # print("--------------")
-    # print(f"type of stats is {type(stats)}")
-    # print(f"first 5 recs of stats is {stats[:5]}")
-    # print("All done")
-    # sys.exit(1)
 
     # pull the values out of the geopandas columns so we can use them as floats
     non_lidar_osm_gdf.loc[:, 'threshold_hand'] = pd.to_numeric([x.get('max') for x in stats], errors='coerce')
@@ -106,6 +100,7 @@ def process_lidar_osm(osm_gdf, hand_grid_array, hand_grid_profile, lidar_buffer,
     # Get median hand values for each lidar-informed bridge
     lidar_osm_gdf = osm_gdf[osm_gdf['has_lidar_tif'] == 'Y'].copy()
     lidar_osm_gdf['geometry'] = lidar_osm_gdf.geometry.buffer(lidar_buffer, resolution=lidar_buffer)
+
     stats = zonal_stats(
         lidar_osm_gdf['geometry'],
         updated_hand_grid_array,
@@ -148,11 +143,6 @@ def process_bridges_in_huc(
         hand_grid_profile = hand_grid.profile
         hand_grid_array = hand_grid.read(1)
 
-    # print(hand_grid_profile)
-
-    # print("All done")
-    # sys.exit(1)
-
     # first process the osm bridges without reliable lidar data using previous method
     non_lidar_osm_gdf, hand_grid_array = process_non_lidar_osm(
         osm_gdf, hand_grid_array, hand_grid_profile, non_lidar_buffer
@@ -160,17 +150,6 @@ def process_bridges_in_huc(
     lidar_osm_gdf, updated_hand_grid_array = process_lidar_osm(
         osm_gdf, hand_grid_array, hand_grid_profile, lidar_buffer, bridge_elev_diff_raster
     )
-
-    # print("+++++++++++++++++")
-    # print(f"len of non_lidar_osm_gdf is {len(non_lidar_osm_gdf)}")
-    # print(non_lidar_osm_gdf.head())
-
-    # print("-----------------")
-    # print(f"len of lidar_osm_gdf is {len(lidar_osm_gdf)}")
-    # print(lidar_osm_gdf.head())
-
-    # print("All done")
-    # sys.exit(1)
 
     # either of non_lidar_osm_gdf or lidar_osm_gdf can be None (if there are no lidar or non-lidar bridges)-- so handle it
     valid_osm_gdfs = [gdf for gdf in [non_lidar_osm_gdf, lidar_osm_gdf] if gdf is not None]
