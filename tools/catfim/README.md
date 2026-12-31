@@ -13,7 +13,7 @@ Our goal is to produce accurate CatFIM for as many APHS sites as possible. In or
 In order to have CatFIM, sites must meet the following criteria:
 - Has at least one stage threshold available
 - Has an RFC or USGS rating curve available (for flow-based CatFIM)
-- Is an NWM forecast point (for sites in CONUS*)
+- Is an NWM riverpoint*
 - Has an accurate vertical datum (for stage-based CatFIM)
 - Is not on our [restricted sites list](https://github.com/NOAA-OWP/inundation-mapping/blob/26fcd5f761e8de3de1a946f489a7d4bd4b2e2d40/tools/catfim/ahps_restricted_sites.csv)
 - Meets the USGS Gages Acceptance Criteria (detailed below)
@@ -26,7 +26,7 @@ USGS Gages Acceptance Criteria:
 
 *Note: Previous versions of CatFIM also restricted sites based on [Lat/Long Coordinate Accuracy](https://help.waterdata.usgs.gov/code/coord_acy_cd_query?fmt=html), but that criteria was removed in Fall 2024 to increase availability of CatFIM sites.*
 
-*For sites outside of CONUS: As of 12/4/2024, these criteria are currently being workshopped to account for the unique challenges of producing CatFIM in non-CONUS locations. Check back for updates or reach out to GID via Slack if you have specific questions! 
+*Previously the sites had to be a forecast site, but now they just have to be a riverpoint site (as of January 2027).
 
 **Altitude method types "G" and "U" added in January 2026, so subsequent CatFIM versions will not remove sites based on those values. 
 
@@ -34,19 +34,11 @@ USGS Gages Acceptance Criteria:
 
 If you have a question about why a specific point is being excluded, you can check the "Status" attribute of the CatFIM point to see what issue might be occurring.
 
-TODO: Add a table of common status messages and what they mean 
-
-| Status | Explanation |
-|---|---|
-| Status | Explanation |
-| Status | Explanation |
-
 If there is a question or concern about a specific point, feel free to reach out to GID via Slack or VLAB.
 
 ## Running CatFIM
 ### Who can run CatFIM?
 CatFIM can only be run by systems that can access the WRDS API, which is restricted to computers on the NOAA network. If you are outside the NOAA network and would like to run code from inundation-mapping, see the README in NOAA-OWP/inundation-mapping.
-
 
 ### Commands
 Stage-based example with step system and pre-downloaded metadata: 
@@ -56,7 +48,6 @@ Stage-based example with step system and pre-downloaded metadata:
 Flow-based example with HUC list:
 
 `python /foss_fim/tools/catfim/generate_categorical_fim.py -f /data/previous_fim/fim_4_5_2_11/ -jh 4 -jn 2 -t /data/hand_4_5_11_1_catfim_datavis -o -lh '06010105 17110004 10300101 19020401 19020302'`
-
 
 ### Arguments
 - `-f`, `--fim_run_dir`: Path to directory containing HAND outputs, e.g. /data/previous_fim/fim_4_5_2_11
@@ -79,7 +70,6 @@ Flow-based example with HUC list:
 ### What is CatFIM Site Comparison?
 CatFIM site comparison is an internal tool that allows us to compare multiple different versions of CatFIM outputs. 
 
-
 ### Commands
 
 Generating geopackages:
@@ -87,7 +77,6 @@ Generating geopackages:
 
 Multiple comparisons:
 `python /foss_fim/tools/catfim/catfim_sites_compare.py -p '/data/catfim/hand_4_5_11_1_stage_based/ /data/catfim/fim_4_5_2_11_stage_based/ /data/catfim/hand_4_5_11_1_flow_based/ /data/catfim/fim_4_5_2_11_flow_based/' -o '/test_outputs'`
-
 
 ### Arguments
 
