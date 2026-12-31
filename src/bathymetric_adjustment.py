@@ -14,13 +14,7 @@ import geopandas as gpd
 import pandas as pd
 
 
-#################################
-# TODO: July 4, 2026:  In the event of an exception, the log file will not exist
-# and its details as well.
-# This needs a try/except with printing to log and at least a one liner
-# saying including the word "exception or error", which can be picked up automatically
-# by the rollup to fim_process_huc.sh or process_rerun_calibration_huc.sh
-################################
+NO_BATHY = 'No bathymetry data available'
 
 
 # -------------------------------------------------------
@@ -39,6 +33,14 @@ def ohrfc_bathy_precedence(group):
             ['missing_xs_area_m2', 'missing_wet_perimeter_m']
         ].mean()
         return id_group
+
+
+# -------------------------------------------------------
+def split_bathy_rows(src_df):
+    # Keep streams without a bathymetric adjustment out of the hydraulic recalculation.
+    has_bathy = (src_df['missing_xs_area_m2'] != 0) | (src_df['missing_wet_perimeter_m'] != 0)
+    src_df.loc[~has_bathy, 'Bathymetry_source'] = NO_BATHY
+    return src_df.loc[has_bathy].copy(), src_df.loc[~has_bathy]
 
 
 # -------------------------------------------------------
@@ -75,10 +77,13 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
 
     # Get src_full from each branch
     src_all_branches = []
+    bathy_columns = {'missing_xs_area_m2', 'missing_wet_perimeter_m', 'Discharge (m3s-1)_bathymetryAdjusted'}
     branches = os.listdir(join(huc_dir, 'branches'))
     for branch in branches:
         src_full = join(huc_dir, 'branches', str(branch), f'src_full_crosswalked_{branch}.csv')
         if os.path.isfile(src_full):
+            if bathy_columns.intersection(pd.read_csv(src_full, nrows=0).columns):
+                raise ValueError(f'Bathymetry columns found in {src_full}. Reset SRCs before rerunning.')
             src_all_branches.append(src_full)
 
     # Update src parameters with bathymetric data
@@ -90,10 +95,10 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         log_text += f'  Branch: {branch}\n'
 
         if bathy_data.empty:
-            log_text += '  There were no eHydro bathymetry feature_ids for this branch'
-            src_df['Bathymetry_source'] = [""] * len(src_df)
+            log_text += f'  {NO_BATHY}\n'
+            src_df['Bathymetry_source'] = NO_BATHY
             src_df.to_csv(src, index=False)
-            return log_text
+            continue
 
         # Merge in missing bathy data and fill Nans
         try:
@@ -116,22 +121,11 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
                 .apply(ohrfc_bathy_precedence, include_groups=False)
                 .reset_index(drop=True)
             )
-
-            # reconciled_bathy_data = bathy_data.groupby('feature_id')[
-            #     ['missing_xs_area_m2', 'missing_wet_perimeter_m']
-            # ].mean()
-            # reconciled_bathy_data['Bathymetry_source'] = bathy_data.groupby('feature_id')[
-            #     'Bathymetry_source'
-            # ].first()
             src_df = src_df.merge(reconciled_bathy_data, on='feature_id', how='left', validate='many_to_one')
-
-        # # Exit if there are no recalculations to be made
-        # if ~src_df['Bathymetry_source'].any(axis=None):
-        #     log_text += '    No matching feature_ids in this branch\n'
-        #     continue
 
         src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0)
         src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0)
+        src_df, no_bathy = split_bathy_rows(src_df)
 
         # Add missing hydraulic geometry into base parameters
         src_df['Volume (m3)'] = src_df['Volume (m3)'] + (
@@ -161,6 +155,7 @@ def correct_rating_for_ehydro_bathymetry(huc_dir, huc, bathy_file_ehydro):
         src_df.loc[cond_q, 'WetArea (m2)'] = 0
         src_df.loc[cond_q, 'HydraulicRadius (m)'] = 0
 
+        src_df = pd.concat([src_df, no_bathy]).sort_index()
         src_df2 = src_df.copy()
         discharge_bathymetry = src_df2['Discharge (m3s-1)']
         src_df['Discharge (m3s-1)_bathymetryAdjusted'] = discharge_bathymetry
@@ -207,11 +202,6 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
     ml_bathy_data_df = ml_bathy_data[
         ['hf_id', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter']
     ]
-    # ml_bathy_data_df = ml_bathy_data[
-    #     ['COMID', 'owp_tw_inchan', 'owp_inchan_channel_area', 'owp_inchan_channel_perimeter']
-    # ] # 'owp_inchan_channel_volume', 'owp_inchan_channel_bed_area', 'owp_y_inchan'
-
-    # fim_huc_dir = join(fim_dir, huc)
 
     path_nwm_streams = join(huc_dir, "nwm_subset_streams.gpkg")
     nwm_stream = gpd.read_file(path_nwm_streams)
@@ -239,11 +229,6 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
     aib_bathy_data_df.loc[
         aib_bathy_data_df["order_"] < strm_order, ["missing_xs_area_m2", "missing_wet_perimeter_m"]
     ] = 0
-
-    # Assign a string to the string column
-    aib_bathy_data_df.loc[aib_bathy_data_df["order_"] < strm_order, "Bathymetry_source"] = (
-        "No Bathymetry Applied"
-    )
 
     aib_df0 = aib_bathy_data_df[
         ['feature_id', 'missing_xs_area_m2', 'missing_wet_perimeter_m', 'Bathymetry_source']
@@ -278,6 +263,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
 
             src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0)
             src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0)
+            src_df, no_bathy = split_bathy_rows(src_df)
 
             # Add missing hydraulic geometry into base parameters
             src_df['Volume (m3)'] = src_df['Volume (m3)'] + (
@@ -310,6 +296,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
             src_df.loc[cond_q, 'HydraulicRadius (m)'] = 0
 
             # Write src back to file
+            src_df = pd.concat([src_df, no_bathy]).sort_index()
             src_df = src_df.drop_duplicates(subset=['HydroID', 'Stage'], keep='first').reset_index(drop=True)
 
             src_df2 = src_df.copy()
@@ -319,22 +306,10 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
             src_df.to_csv(src, index=False)
 
         else:
-            # src_df = src_df.merge(aib_df, on='feature_id', how='left', validate='many_to_one')
-            # # checked
 
-            # src_df.loc[src_df["Bathymetry_source_x"].isna(), ["missing_xs_area_m2_x"]] = src_df[
-            #     "missing_xs_area_m2_y"
-            # ]
-            # src_df.loc[src_df["Bathymetry_source_x"].isna(), ["missing_wet_perimeter_m_x"]] = src_df[
-            #     "missing_wet_perimeter_m_y"
-            # ]
-            # src_df.loc[src_df["Bathymetry_source_x"].isna(), ["Bathymetry_source_x"]] = src_df[
-            #     "Bathymetry_source_y"
-            # ]
-            # checked
             src_df = src_df.merge(aib_df, on='feature_id', how='left', validate='many_to_one')
 
-            mask = src_df["Bathymetry_source_x"].isna()
+            mask = src_df["Bathymetry_source_x"].isna() | (src_df["Bathymetry_source_x"] == NO_BATHY)
 
             # Explicitly cast the Bathymetry_source_x to 'object' dtype so it can accept strings
             src_df["Bathymetry_source_x"] = src_df["Bathymetry_source_x"].astype(object)
@@ -353,6 +328,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
 
             src_df['missing_xs_area_m2'] = src_df['missing_xs_area_m2'].fillna(0.0)
             src_df['missing_wet_perimeter_m'] = src_df['missing_wet_perimeter_m'].fillna(0.0)
+            src_df, no_bathy = split_bathy_rows(src_df)
 
             # Add missing hydraulic geometry into base parameters
             Volume_m3 = src_df['Volume (m3)'] + (src_df['missing_xs_area_m2'] * (src_df['LENGTHKM'] * 1000))
@@ -396,6 +372,7 @@ def correct_rating_for_ai_bathymetry(huc_dir, huc, strm_order, bathy_file_aibase
             src_df.loc[cond_q, 'HydraulicRadius (m)'] = 0
 
             # Write src back to file
+            src_df = pd.concat([src_df, no_bathy]).sort_index()
             src_df = src_df.drop_duplicates(subset=['HydroID', 'Stage'], keep='first').reset_index(drop=True)
 
             src_df3 = src_df.copy()
@@ -415,7 +392,7 @@ def apply_src_adjustment_for_bathymetry(
     """
     Function for applying both eHydro & AI-based bathymetry adjustment to synthetic rating curves.
 
-    Note: Any failure in here will be logged when it can be but will not abort the Multi-Proc
+    Processing errors are logged and re-raised for the caller.
 
         Parameters
         ----------
@@ -449,15 +426,16 @@ def apply_src_adjustment_for_bathymetry(
         print(err_msg)
         print(f"Details: {traceback.format_exc()}")
 
-        # re raise ex ? # TODO: Do we want to stop processing the huc if we get an error here?
-        # If yes, we need to raise ex, make sure to write your log_text if you need to.
+        with open(log_file_path, "a") as log_file:
+            log_file.write(log_text + '\n')
+        raise
 
     try:
         with open(log_file_path, "a") as log_file:
             log_file.write(log_text + '\n')
     except Exception:
         print(f"Error trying to write to the log file of {log_file_path}")
-        # ok.. don't need to re-raise this.
+        raise
 
     if ai_toggle == 1:
         try:
@@ -485,8 +463,9 @@ def apply_src_adjustment_for_bathymetry(
             print(err_msg)
             print(traceback.format_exc())
 
-            # re raise ex  ? # TODO: Do we want to stop processing the huc if we get an error here?
-            # If yes, we need to raise ex, make sure to write your log_text if you need to.
+            with open(log_file_path, "a") as log_file:
+                log_file.write(log_text + '\n')
+            raise
 
     with open(log_file_path, "a") as log_file:
         log_file.write(log_text + '\n')

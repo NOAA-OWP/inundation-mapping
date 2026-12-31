@@ -78,13 +78,9 @@ def extend_src_linear_extrapolation(srcs_df, stages_full):
             'Discharge (m3s-1)',
             # 'Discharge (m3s-1)_subdiv',
         ]
-        # if np.issubdtype(srcs_df[col].dtype, np.number):
-        # if srcs_df[col].iloc[-1] != srcs_df[col].iloc[-2]:
+
         if col in col_variables:
-            # Only use non-NaN values for fitting
-            # x = existing_src.index.values[-num_rows:]
-            # y = existing_src[col].values[-num_rows:]
-            # coeffs = np.polyfit(x, y, 1)
+
             mask = ~np.isnan(existing_src.index.values[-num_rows:]) & ~np.isnan(
                 existing_src[col].values[-num_rows:]
             )
@@ -168,11 +164,9 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
 
         src_df = pd.read_csv(src, low_memory=False)
 
-        src_df1 = src_df.copy()
-        prethalweg_discharge = src_df1['Discharge (m3s-1)']
-
         src_df2 = src_df.copy()
         src_df2 = src_df2.drop_duplicates(subset=['HydroID', 'Stage'], keep='first').reset_index(drop=True)
+        prethalweg_discharge = src_df2.set_index(['HydroID', 'Stage'])['Discharge (m3s-1)']
 
         # Removing thalweg notche rows from SRCs and
         # Applying extend_src_linear_extrapolation to add missing rows
@@ -214,7 +208,8 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
         src_df4 = src_df3.copy()
         discharge_thalweg = src_df4['Discharge (m3s-1)']
         src_df3['Discharge (m3s-1)_thalwegAdjusted'] = discharge_thalweg
-        src_df3['prethalweg_Discharge (m3s-1)'] = prethalweg_discharge
+        stage_keys = pd.MultiIndex.from_frame(src_df3[['HydroID', 'Stage']])
+        src_df3['prethalweg_Discharge (m3s-1)'] = prethalweg_discharge.reindex(stage_keys).to_numpy()
 
         src_df5 = src_df3.copy()
         src_df5['Thalweg_adjustment_applied'] = False
@@ -226,31 +221,6 @@ def correct_thalweg_notches(huc_dir, huc, stage_interval):
 
         src_df = src_df5.copy()
         src_df.to_csv(src, index=False)
-
-        # # Adjusting hydro tables for thalweg notches
-        # # Reporting in the log file
-        # log_text += f'Adjusting Thalweg Notches in hydroTable for HUC {huc} Branch {branch}'
-
-        # ht_branch_path = join(fim_huc_dir, 'branches', str(branch), f'hydroTable_{branch}.csv')
-        # ht_df = pd.read_csv(ht_branch_path, low_memory=False)
-        # ht_df = ht_df.drop_duplicates(subset=['HydroID', 'stage'], keep='first').reset_index(drop=True)
-        # ht_df[cols_int] = ht_df[cols_int].astype(int)
-
-        # ## Use the subdivision discharge column when it is being applied
-        # if 'subdiv_discharge_cms' in ht_df.columns:
-        #     ht_df['subdiv_discharge_cms'] = src_df['Discharge (m3s-1)_subdiv']
-        # ht_df['Number of Cells'] = src_df['Number of Cells']
-        # ht_df['SurfaceArea (m2)'] = src_df['SurfaceArea (m2)']
-        # ht_df['BedArea (m2)'] = src_df['BedArea (m2)']
-        # ht_df['TopWidth (m)'] = src_df['TopWidth (m)']
-        # ht_df['WettedPerimeter (m)'] = src_df['WettedPerimeter (m)']
-        # ht_df['HydraulicRadius (m)'] = src_df['HydraulicRadius (m)']
-        # ht_df['WetArea (m2)'] = src_df['WetArea (m2)']
-        # ht_df['Volume (m3)'] = src_df['Volume (m3)']
-        # ht_df['discharge_cms'] = src_df['Discharge (m3s-1)']
-
-        # # Write ht back to file
-        # ht_df.to_csv(ht_branch_path, index=False)
 
     return log_text
 
@@ -346,20 +316,20 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
             log_file.write('START TIME: ' + str(begin_time) + '\n')
             log_file.write('#########################################################\n\n')
 
-        # Let log_text build up starting here until the bottom.
-        log_text = ""
+            # Let log_text build up starting here until the bottom.
+            log_text = ""
 
-        stage_interval = 0.3048  # float(os.getenv('stage_interval_meters'))
+            stage_interval = 0.3048  # float(os.getenv('stage_interval_meters'))
 
-        huc = os.path.basename(os.path.normpath(huc_dir))
-        apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval, log_file_path)
+            huc = os.path.basename(os.path.normpath(huc_dir))
+            apply_thalweg_notches_adjustment(huc_dir, huc, stage_interval, log_file_path)
 
-        ## Record run time and close log file
-        end_time = dt.datetime.now(dt.timezone.utc)
-        log_text += 'END TIME: ' + str(end_time) + '\n'
-        tot_run_time = end_time - begin_time
-        log_text += 'TOTAL RUN TIME: ' + str(tot_run_time).split('.')[0]
-        log_file.close()
+            ## Record run time and close log file
+            end_time = dt.datetime.now(dt.timezone.utc)
+            log_text += 'END TIME: ' + str(end_time) + '\n'
+            tot_run_time = end_time - begin_time
+            log_text += 'TOTAL RUN TIME: ' + str(tot_run_time).split('.')[0]
+            log_file.close()
 
     except Exception as ex:
         # this goes back to calibrate_rating_curve.sh which rolls up to its parent "tee"
@@ -367,7 +337,6 @@ def process_thalweg_notches_adjustment(huc_dir):  # stage_interval,
         print(f"An exception occurred while processing thalweg notch adjustments for {huc_dir}.")
         print(f"Details: {traceback.format_exc()}")
 
-        # TODO: catch the details and log as well as print. ??
         raise ex
 
 
@@ -388,13 +357,6 @@ if __name__ == '__main__':
     """
     parser = ArgumentParser(description="thalweg notches in SRC Adjustment")
     parser.add_argument('-huc_dir', '--huc_dir', help='Path to huc dir', required=True, type=str)
-    # parser.add_argument(
-    #     '-i',
-    #     '--stage_interval',
-    #     help="stage_interval which equals 0.3048",
-    #     required=True,
-    #     type=int,
-    # )
 
     args = vars(parser.parse_args())
 

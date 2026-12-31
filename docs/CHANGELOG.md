@@ -1,6 +1,29 @@
 All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
+## v4.xx.x.x - 2027-01-xx - [PR#1996](https://github.com/NOAA-OWP/inundation-mapping/pull/1996)
+
+This PR fixes the thalweg adjustment flag by correctly matching discharge values using HydroID and Stage. It improves bathymetric adjustments by preserving discharge for streams without bathymetry and maintaining the data source priority of OHRFC, eHydro, and AI. It also improves error handling and prevents repeated bathymetric adjustments without resetting the SRCs.
+
+- **Bathymetric adjustment.** 
+        1. Unintended discharge changes
+           The script recalculated discharge for streams without bathymetry data, overwriting previous hydraulic adjustments. These streams now retain their original hydraulic properties and discharge values.
+        2. Duplicate bathymetry records
+           A missing merge statement caused survey processing to fail when duplicate feature IDs were present. Restored the merge to ensure the correct bathymetry priority of OHRFC → eHydro → AI.
+        3. Exceptions caught without being re-raised
+           Processing errors were logged but allowed the script to finish successfully. Exceptions are now re-raised after logging so the parent workflow can detect failures.
+        4. Rerunning the script without resetting SRCs
+           Running the script multiple times could apply bathymetry adjustments repeatedly, producing incorrect hydraulic properties and discharge values. Added a check to prevent reprocessing previously adjusted SRCs and prompt the user to reset them before rerunning.
+
+- **Thalweg adjustment.** The script previously saved pre-adjustment discharge by row position. Sorting the rating curve could then pair a row with the original discharge from a different reach or stage, causing false `Thalweg_adjustment_applied` flags. The fix matches the original discharge by `HydroID` and `Stage` so each flag compares the correct before-and-after values.
+
+### Changes
+- `/src/`
+    - bathymetric_adjustment.py
+    - thalweg_notches_adjustment.py
+    
+<br/>
+
 ## v4.10.4.3 - 2026-12-18 - [PR#1981](https://github.com/NOAA-OWP/inundation-mapping/pull/1981)
 
 This PR provides a new script to download and extract the relevant land type polygons from OSM for the DEM pit detection/filling algorithm (data input workflow). OSM categories now include landfill, wastewater plant, quarry, and excavation areas (previously only included quarry and excavation). Changes also includes small modification to the DEM pit detection depth parameter criteria to capture more pit areas. Also added new output geoparquet file as part of the pit detect/fill algorithm to provide easy reference for dev team to determine pit filled areas vs. non-filled areas. 
